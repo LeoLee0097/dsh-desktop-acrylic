@@ -2,9 +2,11 @@
 
 构建脚本，以及一批用来「对着真实 DSH 安装做研究」的维护工具。
 
-只有 `build.mjs` 与 `check-fonts.mjs` 会随 npm 包发布（`package.json` 的 `files` 逐条列了它们）。
-其余工具是给维护者在本机跑的一次性研究工具，**不入包**——它们会读你的 `~/.dsh` 与应用安装目录，
-其中 `plugin-exemptions --write` 还会改写 profile。
+**整个 `scripts/` 不进任何上传**（`.npmignore` 排除，`npm pack` 实测 0 个工具文件）。
+仓库里保留它们是因为构建和维护要用：安装可以直接指 GitHub 仓库（`.gitattributes` 里写明
+「从 GitHub 直装必须免构建」），而打包/上架只需要 `lib/`、`themes/`、`cordis.patch.yml`
+壳层那几样。这些工具会读你的 `~/.dsh` 与应用安装目录，其中 `plugin-exemptions --write`
+还会改写 profile——所以它们只该待在维护者的机器上。
 
 ## 路径怎么来的
 
@@ -29,6 +31,7 @@
 | `check-fonts.mjs` | 打印宿主字体扫描结果（等宽清单） | 无 | 无 |
 | `asar-tool.mjs` | 读 Electron 的 `app.asar`：`list` / `grep` / `extract`，无依赖 | 仅 `extract` 写你指定的文件 | 无 |
 | `check-encoding.mjs` | U+FFFD 与 BOM 检查（PowerShell 走 GBK 写文件的事故拦网） | 无 | 无 |
+| `check-plate.mjs` | 跑真实的 `armPagePlates` 源码：桩 DOM 里模拟「清理规则反馈回测量」的振荡，亮/暗两套色板 16 条断言 | 无 | 无 |
 | `diff-tokens.mjs` | 应用引用到的 `--dsw-*` / `--tv-*` vs 皮肤提供过的，找漏项 | 无 | 无 |
 | `extract-static-tokens.mjs` | 抄出 shell 的 `--dsw-static-*` 默认值 | `static-tokens.json`（cwd，或 `DSH_TOKENS_OUT`） | 无 |
 | `probe-dsh-packages.mjs` | 打印应用包声明的 peer 包版本 | 无 | 无 |

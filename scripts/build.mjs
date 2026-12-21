@@ -12,12 +12,14 @@
 //
 //   node scripts/build.mjs
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { ACRYLIC, ACRYLIC_ENABLED, DEFAULT_SKIN, FROST_ATTRIBUTE, FROST_SELECTORS, HOST_ATTRIBUTE, HOST_SELECTORS, MASK_ATTRIBUTE, MONO_FONTS, MONO_FONT_BASES, MONO_FONT_SUFFIXES, NATIVE_SKIN, PANEL_ATTRIBUTE, PANEL_FLAT_ATTRIBUTE, PANEL_SELECTORS, SKINS, buildBaseCss, buildChromeCss, buildFontCss, buildTinyBridgeCss, compositeOver, contrastRatio } from '../src/theme.mjs'
+import { ACRYLIC, ACRYLIC_ENABLED, COLUMN_CSS_ENABLED, DEFAULT_SKIN, FROST_ATTRIBUTE, FROST_SELECTORS, HOST_ATTRIBUTE, HOST_SELECTORS, MASK_ATTRIBUTE, MONO_FONTS, MONO_FONT_BASES, MONO_FONT_SUFFIXES, NATIVE_SKIN, PANEL_ATTRIBUTE, PANEL_FLAT_ATTRIBUTE, PANEL_SELECTORS, PLATE_ATTRIBUTE, PLATE_CSS_ENABLED, SKINS, buildBaseCss, buildChromeCss, buildFontCss, buildTinyBridgeCss, compositeOver, contrastRatio } from '../src/theme.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
 const tplPath = join(root, 'src', 'client.tpl.js')
 const bundlePath = join(root, 'lib', 'client.js')
@@ -36,7 +38,32 @@ const chromeCss = buildChromeCss() + (ACRYLIC_ENABLED ? '\n' + buildTinyBridgeCs
 const baseCss = buildBaseCss()
 const template = readFileSync(tplPath, 'utf8')
 
+// Identity of this build, reported by the running client. Everything the bundle
+// is generated from goes in: the style sheets, the skins, the selector lists the
+// runtime probes with, the font catalogs and the browser half itself. A visual
+// fix can arrive as any of them — a selector list alone once changed the picture
+// without changing a byte of CSS — and telling a stale bundle apart from a fix
+// that did not work has cost a round trip before.
+const fingerprint = createHash('sha256')
+  .update(
+    JSON.stringify({
+      version,
+      baseCss,
+      chromeCss,
+      skins: SKINS,
+      hosts: HOST_SELECTORS,
+      frost: FROST_SELECTORS,
+      panels: PANEL_SELECTORS,
+      fonts: [MONO_FONTS, MONO_FONT_BASES, MONO_FONT_SUFFIXES],
+      template,
+    })
+  )
+  .digest('hex')
+  .slice(0, 8)
+const bundleTag = `${version}+${fingerprint}`
+
 const substitutions = [
+  ['/*__BUNDLE_TAG__*/ ""', JSON.stringify(bundleTag)],
   ['/*__SKINS__*/ []', indent(JSON.stringify(SKINS, null, 2), 2)],
   ['/*__ACRYLIC__*/ {}', indent(JSON.stringify(ACRYLIC, null, 3), 2)],
   ['/*__ACRYLIC_ENABLED__*/ false', JSON.stringify(ACRYLIC_ENABLED)],
@@ -50,6 +77,7 @@ const substitutions = [
   ['/*__PANEL_ATTRIBUTE__*/ "data-dwa-panel"', JSON.stringify(PANEL_ATTRIBUTE)],
   ['/*__PANEL_FLAT_ATTRIBUTE__*/ "data-dwa-panel-flat"', JSON.stringify(PANEL_FLAT_ATTRIBUTE)],
   ['/*__MASK_ATTRIBUTE__*/ "data-dwa-mask"', JSON.stringify(MASK_ATTRIBUTE)],
+  ['/*__PLATE_ATTRIBUTE__*/ "data-dwa-plate"', JSON.stringify(PLATE_ATTRIBUTE)],
   ['/*__MONO_FONTS__*/ []', indent(JSON.stringify(MONO_FONTS, null, 2), 2)],
   ['/*__MONO_FONT_BASES__*/ []', indent(JSON.stringify(MONO_FONT_BASES, null, 2), 2)],
   ['/*__MONO_FONT_SUFFIXES__*/ []', indent(JSON.stringify(MONO_FONT_SUFFIXES, null, 2), 2)],
@@ -62,7 +90,7 @@ for (const [marker, replacement] of substitutions) {
   if (!bundle.includes(marker)) throw new Error(`build: placeholder ${marker} not found in src/client.tpl.js`)
   bundle = bundle.replace(marker, replacement)
 }
-for (const marker of ['__SKINS__', '__ACRYLIC__', '__ACRYLIC_ENABLED__', '__BASE_CSS__', '__CHROME_CSS__', '__HOST_SELECTORS__', '__HOST_ATTRIBUTE__', '__FROST_SELECTORS__', '__FROST_ATTRIBUTE__', '__PANEL_SELECTORS__', '__PANEL_ATTRIBUTE__', '__PANEL_FLAT_ATTRIBUTE__', '__MASK_ATTRIBUTE__', '__MONO_FONTS__', '__MONO_FONT_BASES__', '__MONO_FONT_SUFFIXES__', '__DEFAULT_SKIN__', '__NATIVE_SKIN__']) {
+for (const marker of ['__BUNDLE_TAG__', '__SKINS__', '__ACRYLIC__', '__ACRYLIC_ENABLED__', '__BASE_CSS__', '__CHROME_CSS__', '__HOST_SELECTORS__', '__HOST_ATTRIBUTE__', '__FROST_SELECTORS__', '__FROST_ATTRIBUTE__', '__PANEL_SELECTORS__', '__PANEL_ATTRIBUTE__', '__PANEL_FLAT_ATTRIBUTE__', '__MASK_ATTRIBUTE__', '__PLATE_ATTRIBUTE__', '__MONO_FONTS__', '__MONO_FONT_BASES__', '__MONO_FONT_SUFFIXES__', '__DEFAULT_SKIN__', '__NATIVE_SKIN__']) {
   if (bundle.includes(`/*${marker}*/`)) throw new Error(`build: placeholder ${marker} survived substitution`)
 }
 
@@ -85,6 +113,9 @@ globalThis.window = {
 new Function(bundle)()
 
 if (captured === null) throw new Error('build: bundle did not register itself')
+if (!bundle.includes(JSON.stringify(bundleTag))) {
+  throw new Error('build: bundle tag missing — the running client could not identify itself')
+}
 if (!Array.isArray(captured.SKINS) || captured.SKINS.length !== SKINS.length) {
   throw new Error('build: skin count mismatch')
 }
@@ -98,6 +129,47 @@ if (captured.DEFAULT_SKIN !== DEFAULT_SKIN) throw new Error('build: default skin
 if (captured.NATIVE_SKIN !== NATIVE_SKIN) throw new Error('build: native sentinel mismatch')
 if (typeof captured.BASE_CSS !== 'string' || !captured.BASE_CSS.includes('--dwa-root-base')) {
   throw new Error('build: base CSS must paint the opaque page base')
+}
+// Guard the 0.9.27 regression: a sticky header that coats the page with
+// `--dsw-alias-bg-base` stacks a second 0.34-alpha surface and shows as a block.
+if (!captured.BASE_CSS.includes('[class*="pageBar"][data-natural]::before')) {
+  throw new Error('build: base CSS must neutralise the sticky-header scrim')
+}
+// And the light palette's columns: three coats of the same translucent token
+// land a step deeper than two, which is the "sidebar has a different colour"
+// report. One ground for the whole frame is the fix.
+if (COLUMN_CSS_ENABLED) {
+  if (!captured.BASE_CSS.includes('[class*="_sidebarCol"]')) {
+    throw new Error('build: base CSS must collapse the layout columns to one ground')
+  }
+  // Both palettes: the dark palette's deeper sidebar was dropped when the same
+  // seam was reported on the dark title strip, so a guard that pinned the rule to
+  // light would now be pinning the bug back in.
+  if (captured.BASE_CSS.includes('body:not([data-ds-dark-theme]) [class*="_sidebarCol"]')) {
+    throw new Error('build: the column rule must not be scoped away from the dark palette')
+  }
+  // The Windows caption band paints the column token a second time inside the
+  // frame; leaving it alone just moves the seam one row up.
+  if (!captured.BASE_CSS.includes('[data-windows-titlebar] [class*="_frame"]::before')) {
+    throw new Error('build: base CSS must clear the caption band\'s duplicate coat')
+  }
+}
+// A selector that chains another `html` after `:root` can never match: `:root`
+// is `<html>`, so the descendant combinator points at itself. This shipped once
+// — the column and caption-band rules compiled, the substring guards below saw
+// their selectors, and the whole CSS half silently did nothing (only the runtime
+// pass worked). Check the shape, not the spelling.
+for (const [name, css] of [['base', captured.BASE_CSS], ['chrome', captured.CHROME_CSS]]) {
+  if (/:root\[[^\]]*\][^{,]*\bhtml\b/.test(css)) {
+    throw new Error(`build: ${name} CSS scopes a selector as ":root … html", which can never match`)
+  }
+}
+// The CSS half is useless without the runtime that marks a repeated coat, and
+// that half is the easier one to lose in a refactor. Count the *call sites*, not
+// the name: the function body itself would satisfy a plain substring test, and a
+// definition nobody calls is exactly the regression this guards.
+if (PLATE_CSS_ENABLED && bundle.split('armPagePlates();').length - 1 < 2) {
+  throw new Error('build: the bundle must still call the plate pass on mount and on re-arm')
 }
 if (captured.ACRYLIC_ENABLED !== ACRYLIC_ENABLED) throw new Error('build: acrylic stage flag mismatch')
 if (ACRYLIC_ENABLED) {
@@ -137,6 +209,11 @@ if (ACRYLIC_ENABLED) {
   }
   if (!captured.CHROME_CSS.includes('--dwa-panel-fill')) {
     throw new Error('build: panel fill token missing from the panel rules')
+  }
+  // A page that paints its own fill is a second surface like the sticky scrim;
+  // the runtime marks it and this rule has to be what the mark means.
+  if (PLATE_CSS_ENABLED && !captured.CHROME_CSS.includes(`[${PLATE_ATTRIBUTE}]`)) {
+    throw new Error('build: chrome CSS must clear a marked page plate')
   }
   if (!Number.isFinite(Number(captured.SKINS[0].tokens['--dwa-panel-blur'].replace('px', '')))) {
     throw new Error('build: panel blur token is not a pixel value')
@@ -248,7 +325,11 @@ for (const skin of SKINS) {
  * made the interface solid; these keep the look while still refusing the
  * 1.1–1.4:1 values that caused the washed-out reports.
  */
-const NON_TEXT_SURFACE = [/^--dsw-alias-bg-mask-/, /^--dsw-alias-bg-skeleton$/]
+const NON_TEXT_SURFACE = [
+  /^--dsw-alias-bg-mask-/,
+  /^--dsw-alias-bg-skeleton$/,
+  /^--dsw-specific-file-upload-track$/
+]
 const TEXT_SURFACE = [/^--dsw-alias-bg-/, /^--dsw-specific-/, /^--dwa-(root|canvas)-base$/, /^--dwa-panel-fill$/]
 const GROUNDS = ['--dwa-root-base', '--dwa-canvas-base']
 

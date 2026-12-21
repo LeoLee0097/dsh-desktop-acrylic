@@ -43,7 +43,7 @@ row and the `masks 1` diagnostic are visible):
 | Menus, popovers, floating surfaces | The skin ships `--dsw-menu-backdrop-filter`, applied by the shell's own material path | `blur(24px) saturate(1.15)` |
 | Dialogs (the settings window) | Frosted panel: positioned dialogs use `isolation` + an absolutely positioned `::before`; **static** ones (common for a settings window) get the blur on the element itself, after excluding dialogs that contain `position: fixed` descendants | fill `rgba(…, 0.75)` (25% transparent) + `blur(30px)` |
 | Dialog backdrop mask | The dim overlay behind an open modal gets a `backdrop-filter`, so the interface shows through frosted; native `<dialog>` elements get `::backdrop`; disabled together with the blur layer under `prefers-reduced-transparency` | `blur(12px) saturate(1.1)` (`--dwa-mask-blur`) |
-| Workspace sidebar | Uniform grain (pure `background-image`, no direction, no edges) | dark 6% / light 14% (perception is asymmetric, so the values differ) |
+| Workspace sidebar | The layout columns and the Windows caption band stop painting, so the whole window rests on one `frame` coat (`buildColumnCss`, see pitfall 11, "one coat per column"); both palettes; the grain machinery is kept but not enabled (`FROST_SELECTORS` empty) | grain dark 6% / light 14% (add a selector back to re-enable) |
 | Cards and tables (genui) | The card library's own `--tv-*` palette is bridged to our alias tokens | 22 bridges: surfaces, interaction, text, icons, borders |
 | Native widgets | `color-scheme` follows the theme | scrollbars, checkboxes and friends follow along |
 | Fonts | Two searchable pickers (UI font / code font) listing **monospace families installed on this machine**, patched variants included | see "Font detection" below |
@@ -92,6 +92,7 @@ dsh plugin --profile desktop add -w /absolute/path/to/dsh-desktop-acrylic
 
 | Plugin version | Supported DSH | Notes |
 | --- | --- | --- |
+| **0.9.28+** | **verified on 0.2.2-rc.5** | Measured against DSH 0.2.2-rc.5 (`dsh-client-*` 0.2.2-rc.5, cordis 4.1.0, schemastery 3.19.0, genui 0.3.4): all three host routes answer 200, the skin tokens land on the document, `chrome on`. The same release completes the shell's literal-colour tokens and removes the plugin page's sticky-header colour block. The manifest's `peerDependencies` still accept the three 0.2.x lines |
 | **0.9.24+** | **verified on 0.2.2-rc.1** | Measured against DSH 0.2.2-rc.1 (`dsh-client-*` 0.2.2-rc.1, cordis 4.1.0, schemastery 3.19.0): the peer ranges expanded to `^0.2.0-rc.1 \|\| ^0.2.1-rc.2 \|\| ^0.2.2-rc.1`. 0.2.2 added intermediate steps to the primitive ramp — the new illustrations, preview labels and `state-done` colours read them — and the skins now fill them in (see 0.9.24) |
 | **0.9.0+** | **0.2.0-rc.1 and later** | Peer dependencies aligned to `@deepseek-ai/dsh-client-* @ ^0.2.0-rc.1` and `@deepseek-ai/cordis @ ^4.0.4`; the retired `@deepseek-ai/dsh-client-runtime` is **dropped** in favour of the packages that actually provide the services used (`dsh-client-store`, `dsh-client-locale`, `dsh-client-ui-theme`, `dsh-client-ui-settings-general`) |
 | **0.9.4+** | **verified on 0.2.1-rc.2** | Measured against DSH 0.2.1-rc.2: the `dsh-client-*` packages moved to 0.2.1-rc.2, so the peer ranges became the union `^0.2.0-rc.1 \|\| ^0.2.1-rc.2` and accept both lines. `@deepseek-ai/dsh-client-store` was **removed** from the peer and inject lists: the package is bundled with the runtime (the shipped client code still `require`s it) but is absent from the shared-package manifest, so declaring it only produces a bogus "unknown package" verdict |
@@ -178,9 +179,10 @@ dsh-desktop-acrylic/
 ├── src/
 │   ├── theme.mjs          # palettes, both skins, panel/texture/font/bridge CSS (hand-written source of truth)
 │   └── client.tpl.js      # browser half template (hand-written)
-├── scripts/
+├── scripts/               # maintenance tools, excluded from every upload (.npmignore); install straight from GitHub
 │   ├── build.mjs          # build + self-checks → produces the two entries below
 │   ├── check-fonts.mjs    # debugging tool for the local font scan
+│   ├── check-plate.mjs    # stub-DOM assertions for the repeated-coat pass (oscillation regression)
 │   ├── paths.mjs          # path resolution shared by the maintenance scripts
 │   └── …                  # maintenance tools (asar reader, token diff, plugin exemptions); see scripts/README.md
 ├── lib/
@@ -191,12 +193,12 @@ dsh-desktop-acrylic/
 │   └── tokyo-night-day.json
 ├── docs/desktop-window-material.md
 ├── cordis.patch.yml       # profile patch layer: inserts one loader entry
-├── package.json           # declares dsh.bundle.patch + dsh.client.inject
+├── package.json           # DSH manifest: dsh.bundle.patch + dsh.client.inject (no npm publish config)
 └── LICENSE / README.md / README.en.md / CITATION.cff / .gitignore / .gitattributes / snapdark.png / snaplight.png / setting.png
 ```
 
 ```sh
-node scripts/build.mjs     # or npm run build
+node scripts/build.mjs
 ```
 
 The build refuses to write anything unless four groups of checks pass:
@@ -319,6 +321,37 @@ elements, so being rejected by the guard is the expected outcome, not a failure.
     (survives restarts), heal from DOM-mutation / pointerdown triggers, and on
     the `theme/change('system')` signature re-assert **immediately**, then
     verify against the patch layer and yield when the pick was genuine.
+11. **One coat per column: a translucent token counts how many times it is
+    stacked, not what colour it is** (0.9.31). Every shell column paints a
+    ground, and page/sidebar components paint the *same* ground again inside
+    it. In the stock themes that token is opaque, so two coats and three look
+    identical; our skin makes it 0.3 alpha, so three coats land a visible step
+    deeper than two — which is exactly the "main column / sidebar has a
+    different colour" report. The fix is to stop the light palette's columns
+    from painting at all (a single `frame` coat remains), to clear the Windows
+    caption band's `::before` (it repaints the token the frame already paints,
+    so leaving it alone only moves the seam one row up), and to measure away
+    the in-column boxes that are page-sized, edgeless and filled with the
+    ground token (`armPagePlates`). Both halves cover both palettes now: the
+    dark sidebar's one-step-deeper tone was deliberate, but it kept being
+    reported as a seam — last on the dark title strip (sidebar logo block
+    `#191B26` against the title row's `#1E202D`, boundary exactly the column
+    edge) — so that exception is gone too (restore it by putting
+    `body:not([data-ds-dark-theme])` back on the selector). Note also that
+    **clearing and measuring must be decoupled** — a box cleared by our own rule
+    stops qualifying, gets unmarked, and is marked again on the next pass, which
+    flickers at the re-arm cadence; unmarking before reading is the fixed
+    idiom, and `scripts/check-plate.mjs` guards it.
+12. **`:root` *is* `<html>` — never write `:root[…] html[…]`** (0.9.31 shipped
+    that once, and it cost a whole CSS half: "the top bar isn't fixed and the
+    columns are broken again"). It is a self-referential descendant chain —
+    `html` cannot descend from `html`; the selector parses, a substring build
+    guard passes, and **nothing matches**. Only the runtime half was working,
+    which reads exactly like "my change did nothing". The shell's `data-platform`
+    and `data-windows-titlebar` also live on `<html>`, so they belong inside the
+    `:root` compound: `:root[data-dwa-theme]:not([data-platform='darwin'])
+    [class*="_sidebarCol"]`. The build now has a **structural** guard: any
+    selector with `html` after `:root[…]` fails the build.
 
 ## Known limits
 
@@ -330,7 +363,59 @@ see [docs/desktop-window-material.md](docs/desktop-window-material.md).
 
 With `prefers-reduced-transparency: reduce` the blur layers are disabled automatically.
 
+**The host blur layer (`hosts`) cannot arm on 0.2.2**: it needs a positioned container, and 0.2.2 made both the sidebar column and the centre column `position: static`. Setting `position` there would break the fixed anchoring of the window controls (the v0.3.x incident), so the runtime skips them and the diagnostic reads `hosts 0/4`. The visual cost is small — the material field is already blurred, so a second blur on a panel changes nothing. The places that genuinely need "content behind the panel is blurred" (dialogs, menus, masks) go through a different set of rules and are unaffected.
+
 ## Changelog
+
+- **0.9.31** — The three "the main column / the sidebar / the top strip doesn't match the near-white beside it" reports are the same thing: one translucent token **stacked a different number of times per column**.
+
+  - **Measured**: the settings content area read `#E6E8F1` against the panel's `#EEEFF4`, with a sharp edge exactly on the page box; in the main window the sidebar carries one coat more than the conversation column — in the light palette `frame`, `_sidebarCol` and the sidebar's own `.wtg9ga_root` all paint `--dsw-specific-sidebar-fill` (the same `rgba(238, 240, 245, 0.3)` as `bg-base`), while the centre column paints two. An opaque token merges any number of coats; a translucent one turns each extra coat into a visible step.
+  - **Third site (the dark title strip)**: in the dark palette the sidebar was one step deeper than the content by design (a 0.9.x decision), which the top strip magnified into a visible block — the sidebar's logo block sampled `#191B26` against the title row's `#1E202D`, with the boundary exactly the column edge; and the caption band's own `frame::before` repaints the `--dsw-specific-sidebar-fill` the frame already paints, so the band carried one coat more than the columns below it — the seam had merely moved up a row.
+  - **Fourth site (what the selector fix exposed)**: once the columns really were cleared, the reports became "the cost page's main column is deeper than its surroundings" and "the sidebar doesn't match the main interface" — and the diagnostics finally named the box: `pagePlateDebug` read `section._tabHost_… 100% edged`, i.e. the settings page's content pane **fills the whole column but has rounded corners**, so the "no border / no radius" guard had refused it as a card; and `truncated 2` said two scopes had been cut at the 600-node cap, so the culprit may not even have been scanned. Fixes: **full-column means ground** — a box at ≥ 85% of its scope is cleared even with edges (a card is a *partial* box and keeps the edge protection); the cap goes 600 → 2000 and **direct children are scanned first** (the ground usually lives at that level, while document order pushes a long tree's culprit past the cap); every target/refusal now names its scope, and truncation is counted.
+  - **Fifth site (diagnostics widened, veto re-based)**: the previous build *was* running (`build 0.9.30+586b8210`, `pagePlates: 3`, all three columns `bg=rgba(0, 0, 0, 0)`), yet both reports looked unchanged — so the boxes cleared were not the culprits. The report now carries `content`: per column, the **ancestor chain** (`<body>` → the column, with each element's computed background or "gradient") and the **five biggest painters inside it** (area, colour, plus a `b…/r…/sh` border/radius/shadow tag). The settings dialog is scanned too — it never was, because `armDialogPanels` finds no candidate on 0.2.2 (`panels: 0`) and this pass only scanned *armed* panels; it now locates the overlay by size ("largest overlay-ish box plus its largest child"). The veto is re-based as well: **only a border or a shadow** disqualifies (every card in this shell carries `border: 0.5px`), **a radius no longer protects** — a radius is a page pane's normal shape, and it was exactly what kept the settings content pane one tone deeper; a full-column box (≥ 85%) is cleared even with a border.
+  - **Tests**: three new checker cases — full-column rounded pane, radius-only partial box, and a bordered card that must still be refused; 20 assertions pass.
+  - **The CSS half was dead for a while (fixed; lesson in pitfall 12)**: those two rules were first written as `:root[data-dwa-theme] html:not([data-platform='darwin']) …` — `:root` *is* `<html>`, so that asks for `<html>` to be its own descendant and **matches nothing**. The build guard only compared substrings (the selector text was there, so it passed) while the runtime half kept working, which is exactly why the reports arrived one site at a time: settings page fixed, sidebar not, top strip not. The selectors are now `:root[data-dwa-theme]:not([data-platform='darwin']) …` and `:root[data-dwa-theme][data-windows-titlebar] …`, plus a structural build guard: `html` after `:root[…]` fails the build.
+  - **Stylesheet half (`buildColumnCss`)**: off macOS the layout columns (`_sidebarCol` / `_centerCol` / `_rightbarCol` / `_bottomRow`) stop painting in **both** palettes, so a single `frame` coat remains, and the Windows caption band's `::before` background is cleared too (background only — the band is still the window's drag region, and an app-region is geometry, not paint). macOS keeps its vibrancy wash gradients, which `background-image: none` would delete. Matching uses `[class*="_sidebarCol"]`, not `$=`: one added modifier class would make an ends-with selector fail silently while a build guard that only looks for the string stayed green.
+  - **Runtime half (`armPagePlates`)**: the culprit's class is a CSS-module hash that differs per plugin, so it is **measured, not named** — a box that fills ≥ 30% of its column, is edgeless (no border, radius or shadow), is not `sticky`/`fixed`, and whose fill **equals a ground token** (`GROUND_TOKENS`, `--dsw-specific-sidebar-fill` included) is marked `data-dwa-plate` and cleared by the stylesheet. No alpha threshold: the dark page coat is `bg-base` at 0.34 while the dark sidebar's own tone is 0.32, so no single number can tell them apart — the token can.
+  - **Bug found in review (fixed)**: the pass originally read `getComputedStyle().backgroundColor`, which its own rule had already forced to transparent — so pass N marked, pass N+1 measured transparent and unmarked, pass N+2 marked again: the sidebar and page flipped at the re-arm cadence (≈4 Hz under a streaming reply) and `pagePlates` alternated 1/0. The fix reads **through** its own rule: a marked node is unmarked before measuring and re-marked in the same task, so the browser paints once. `pagePlateTargets` now records the pre-clear colour, otherwise the diagnostic would claim it "cleared `rgba(0, 0, 0, 0)`" — the same class of lying diagnostic 0.9.27 fixed.
+  - **Verified**: `node scripts/check-plate.mjs` (new, 17 assertions, including an oscillation regression that **models the CSS feedback**; deleting the unmark-before-read line turns it red — tested); `node scripts/build.mjs` gained three guards (the column rule exists, is not scoped away from the dark palette, and the caption band's duplicate coat is cleared; plus the bundle must still call `armPagePlates`, so the CSS half cannot ship alone); encoding check green; build output matches source.
+  - **Upload boundary**: a new `.npmignore` keeps **the whole `scripts/` out of every upload** (13 tool scripts plus `scripts/README.md`; `npm pack --dry-run` went from 32 entries to 19, with zero tool files). They stay in the repository because installs can point straight at GitHub with no build step; `screenshots.json` and the three preview PNGs do stay in the package — the listing previews need them. The stale "only `build.mjs` and `check-fonts.mjs` ship" note in `scripts/README.md` is gone with it.
+  - **Still missing**: no automated UI test — visual conclusions rest on the state file's measured fields plus screenshot sampling; macOS unverified.
+
+- **0.9.30** — Found what actually made "the main column and the left sidebar differ": our own grain texture, painted on the sidebar alone.
+
+  - **Measured** (`frameCensus`, live main window): `sidebar 280x1181 bg=rgba(238, 240, 245, 0.3) img=gradient` against `center 1626x1181 bg=rgba(238, 240, 245, 0.3) img=none` — both columns resolve the **same token to the same alpha**; the sidebar merely carries a `background-image` the centre column does not.
+  - **Where that image came from**: `FROST_SELECTORS` listed `_sidebarCol` as a frost-grain target (`buildFrostCss`, a 3px dot pattern). It existed so that a sidebar which cannot be blurred still had material, but on 0.2.2 every layout column is static, so the real blur never arms and the grain became a texture that **only the sidebar has** — a row of otherwise identical panels with one column marked out reads exactly as "a colour difference".
+  - **Fix**: `FROST_SELECTORS` is now empty (the machinery stays: attribute, CSS, diagnostics — adding a selector switches it back on). Sidebar and centre column are now identical in colour and material, leaving only the window material field's own falloff.
+  - For the record: in the dark skin the two columns are intentionally different (the sidebar is one step deeper, confirmed as desirable long before 0.9.x); in the light skin they were always meant to match, and now they actually do.
+
+- **0.9.29** — Turning "the main column and the left sidebar differ" into two pieces of self-proving evidence. The host half changed, so **fully quit and restart the app**:
+
+  - **Why the last census came back empty**: the main window and the settings window are separate renderers, and both report into the same `dark-acrylic-state.json` — last writer wins. The settings window's report, the one that carried the open panel and the census, was overwritten by the main window's next report (what came back had `panels: 0` and `scope=div.mP3x-q_overlayLayer 100%`, i.e. the main window). The host now keeps one row per instance under `instances` (four most recent, each with `build` / `panels` / `census` / `frame`), while the top-level fields stay the last full report.
+  - **A second probe, `frameCensus`**: it reports the computed background and gradient state of `body` / `frame` / `sidebarCol` / `centerCol` / `bottomRow`. "It has a colour difference" has two opposite causes — two translucent coats stacked (a hard seam) or the material field's own horizontal wash (no seam) — and a screenshot cannot tell them apart while the fixes are opposite (remove a coat vs flatten the field). Measure first.
+  - **The census is looser and explains itself**: it no longer requires a fixed/absolute overlay, the area threshold went 35% → 20%, and its first row is always `scope=…` or `no-scope candidates=N viewport=WxH`. Its cache signature now includes a mutation revision, so changed contents no longer return a stale answer.
+  - **A client-side rule that works without the restart**: before reporting, the client GETs the state file; if it already holds another instance's *dialog* report written within the last 120 seconds while this report has no dialog open, it stands down instead of overwriting. That keeps the settings window's panel-plus-census report readable, and the grace period means a closed window cannot block ordinary reports forever. The host-side per-instance rows take effect at the next genuine process restart; the two paths do not depend on each other.
+  - Verified: 9 host-merge assertions (including the cap and the oldest-eviction rule), 14 census/frame assertions against a stub DOM, 8 stand-down assertions, the build guards, 38 static assertions and the encoding check all pass.
+
+- **0.9.28** — A full audit sweep, as asked: one structural failure, one deliberate-difference misread, one set of tokens worth completing; everything else checked out.
+
+  - **How it was checked** (measured where measurable): (1) diffed the skins against the palette blocks in `dsh-client-ui-theme`; (2) took the shell's 168 palette tokens, subtracted ours, then resolved each remaining `var()` chain to its final value to separate "follows the skin" from "literal colour"; (3) solved the colour block on the plugin page numerically instead of by eye; (4) judged runtime state only from measured fields in the state file (`chrome` / `hosts` / `frost` / `panels` / `masks` / `heals` / `plates` / `computed`).
+  - **Completed 29 literal-colour tokens** (29 per skin, 438 → 467 total): the toolbar button trio (`button-tool-bar-fill` / `-hover` / `-fill-invisible`), the sticky menu group heading (`menu-group-header-fill`), the seven JSON-tree colours (`json-tree-*`), six file-diff colours (`file-diff-*`), three inverted hairlines (`border-inverted`, `border-inverted2`, `border-l2-darkmode-thin`), the drop and photo masks (`bg-mask-drop`, `bg-mask-photo`), the upload track (`specific-file-upload-track`), the onboarding accents (`onboarding-accent`, `onboarding-secondary-fill`) and the macOS sidebar glass (four `specific-sidebar-glass-*`). The shell writes these as literal per-palette colours, so they never follow a theme — that is where a grey toolbar button and an off-hue diff come from. Every value is derived from the palette; no new colours. `specific-file-upload-track` is a progress rail rather than a text surface, so it joined the two "non-text surface" exemptions.
+  - **Confirmed 53 uncovered aliases already follow the skin**: they point at `--dsw-static-*` primitives, the skins override that whole ramp, so `alias-card-fill`, `alias-hovercard-*`, `alias-label-primary-dimmed` and friends already resolve to our colours. That used to be "probably fine"; now it is a resolution trace.
+  - **One structural failure, recorded rather than patched**: the host blur layer can never arm on the current shell — see Known limits. Whether to delete the layer outright is your call.
+  - **One deliberate difference, not a bug**: in the light skin `specific-sidebar-fill` and `bg-base` intentionally share colour and alpha (sidebar and content read as one sheet, with no vertical seam); only the dark skin keeps a deeper column. Reading the source comment first is what stopped this from being "fixed".
+  - **Two more instances of the same risk, untouched**: in the conversation the sticky disclosure header of an expanded tool block (`[data-disclosure-header]`) and the compaction row button (`compactionButton`) stack the same second coat. Neither has a page-level `data-scrolled` to key on, and making them transparent would let the transcript run through the title, so this needs your taste: leave as is, or switch to frost plus a thin base.
+
+- **0.9.27** — Removes the colour block at the top of a page, and strips every npm publish field from the manifest:
+
+  - **Cause of the block**: the plugin page's sticky header coats the page a second time with `background: var(--dsw-alias-bg-base)` so rows scrolling underneath it stay hidden. In the stock themes that token *is* the opaque page background, so a second coat is invisible; this skin turns it into a **34% acrylic surface**, so the same spot stacks two coats — one coat is a surface, two are a visible rectangle.
+  - **Measured evidence**: the screenshot shows a hard full-width seam at y≈223, with the area above exactly one `rgba(22, 22, 30, 0.34)` coat darker than the area below (three samples solve to alpha 0.34 and colour luminance ≈ 23, matching `bg-base` digit for digit). The seam sits at the header's `--plugin-header-paint-height` (`max(compactHeight, restHeight - offset)`) — the exact band the header paints.
+  - **Fix**: paint nothing at rest (`background: transparent !important`), and restore `bg-base` plus the `--dsw-menu-backdrop-filter` frost only once the page reports `data-scrolled` — i.e. once there is actually something to hide. At rest there is nothing behind the header, so the seam is gone; while scrolling it stays a frosted header instead of letting the list run through the title.
+  - The rule hangs off the readable half of the CSS-module class name (`[class*="pageBar"]`): DSH's prefixes are build hashes (`V7pFBG_pageBar`, `mP3x-q_frame`, …) and cannot be hard-coded. The build fails if the base stylesheet loses this neutralising rule.
+  - **`package.json` is now only the DSH manifest**: `publishConfig`, `scripts`, `files`, `keywords` and `repository` are gone — they exist only for npm packing and publishing, and this plugin no longer ships through npm (the profile links it with `file:`, or it is installed straight from GitHub). What stays: `name` / `version` / `type` / `main` / `exports` (module resolution), `dsh` (bundle and client declarations) and `peerDependencies` (DSH reads it for version compatibility: `dsh-app-boot`'s `plugin-compatibility` prefers `engines.dsh` and otherwise checks each `@deepseek-ai/dsh*` peer).
+  - The build command is therefore plain `node scripts/build.mjs` (`npm run build` left with `scripts`).
+  - **Also fixed a diagnostic that lied**: after a client hot reload the new module instance finds the previous instance's `<style>` by `getElementById` but never records it in `styleElements.chrome` — so the stylesheet is applied (body's background colour really does resolve `--dwa-canvas-base`) while the settings row keeps reporting `chrome off`, and `unmountStyle()` cannot take the element back down. An adopted element is now stored in the slot too.
+  - **The diagnostic can now name its own build**: the client reports a `build` field (`<version>+<8-char styles hash>`), so `~/.dsh/dark-acrylic-state.json` states which build is running. After a stylesheet change, "the reload did not take" and "the change did not work" are different failures, and that used to be guesswork. Report version 2 → 3.
 
 - **0.9.26** — Fixes the regression caused by 0.2.2-rc.5 closing the theme preference: after a restart the whole interface fell back to the built-in light palette, as if the plugin were not installed. The host half changed, so the app has to be restarted:
 

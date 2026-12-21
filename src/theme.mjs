@@ -254,8 +254,12 @@ function surfaceTable(p) {
     ['--dsw-alias-bg-overlay', p.bg, 0.6 * k, 0.6],
     // Sidebar tone. The light palette shares the canvas hue *and* alpha, so the
     // sidebar and the content area render as one continuous surface with no
-    // vertical tone step (the seam across the column). The dark palette keeps
-    // its slightly deeper column — that separation was confirmed as desirable.
+    // vertical tone step (the seam across the column). The dark palette keeps its
+    // own deeper hue *as a token* — but its columns no longer paint it twice:
+    // `buildColumnCss` clears the columns in both palettes and the plate pass
+    // clears the sidebar's inner root, because the one-step difference kept being
+    // reported as a seam (last on the dark title strip). The values stay what they
+    // are, so restoring the separation is a CSS decision, not a palette one.
     ['--dsw-specific-sidebar-fill', dark ? p.bgDeeper : p.bgTransparent, field(0.32, 0.1 * k)],
     ['--dsw-specific-sidebar-nav-item-hover', p.bgHighlight, 0.28 * k, 0.2],
     ['--dsw-specific-sidebar-nav-item-active', p.bgHighlight, 0.44 * k, 0.34],
@@ -332,7 +336,12 @@ export const MIN_SURFACE_ALPHA = 0.32
 export const MIN_COMPOSED_CONTRAST = 7
 
 /** Tokens that dim or decorate instead of holding text. */
-const NON_TEXT_SURFACES = [/^--dsw-alias-bg-mask-/, /^--dsw-alias-bg-skeleton$/]
+const NON_TEXT_SURFACES = [
+  /^--dsw-alias-bg-mask-/,
+  /^--dsw-alias-bg-skeleton$/,
+  // A progress rail, not a surface text sits on.
+  /^--dsw-specific-file-upload-track$/
+]
 
 const WHITE = { r: 255, g: 255, b: 255 }
 
@@ -766,8 +775,67 @@ function buildFixedTokens(p) {
   }
 }
 
-/* =============================== skins =================================== */
+/**
+ * Shell tokens that are hard-coded literals, per palette.
+ *
+ * Most of the shell's alias layer points at `--dsw-static-*` primitives, and the
+ * skins override that whole ramp, so those aliases follow the skin for free (53
+ * of the 168 palette tokens, measured against 0.2.2-rc.5). A smaller set is
+ * written as a literal colour in each palette block — toolbar fills, the JSON
+ * tree, file diffs, the drop/photo masks, onboarding accents, the macOS sidebar
+ * glass — and those keep the shell's neutral values under any theme, which is
+ * exactly how one control ends up grey on an otherwise blue interface.
+ *
+ * Deliberately absent: `--dsw-linear-gradient-think` / `-think-select` (the shell
+ * still defines them but 0.2.2 has no consumer left), the onboarding gradient
+ * stops, and the macOS sidebar washes — the washes are already in our hue range
+ * and the others paint nothing.
+ */
+function buildLiteralCompletion(p) {
+  const dark = p.colorScheme === 'dark'
+  return {
+    // Toolbar icon buttons: neutral grey at ~50% in the shell.
+    '--dsw-alias-button-tool-bar-fill': rgba(p.bgHighlight, dark ? 0.42 : 0.34),
+    '--dsw-alias-button-tool-bar-hover': rgba(p.gutter, dark ? 0.54 : 0.44),
+    '--dsw-alias-button-tool-bar-fill-invisible': rgba(p.bgHighlight, dark ? 0.26 : 0.2),
+    // A sticky group heading has to occlude the rows scrolling under it.
+    '--dsw-alias-menu-group-header-fill': rgba(p.bg, dark ? 0.92 : 0.94),
+    // Inverted hairlines (over images, and on inverted chips).
+    '--dsw-alias-border-inverted': rgba(p.fg, dark ? 0.06 : 0.04),
+    '--dsw-alias-border-inverted2': rgba(p.fg, dark ? 0.08 : 0.06),
+    '--dsw-alias-border-l2-darkmode-thin': rgba(p.dark3, dark ? 0.3 : 0.34),
+    // Drop and photo masks: palette black instead of a literal #000.
+    '--dsw-alias-bg-mask-drop': rgba(p.bgDeepest, dark ? 0.72 : 0.6),
+    '--dsw-alias-bg-mask-photo': rgba(p.bgDeepest, 0.88),
+    // Diff surfaces: a tint of our own green / red over the material field.
+    '--dsw-alias-file-diff-added-bg': rgba(p.green, dark ? 0.14 : 0.18),
+    '--dsw-alias-file-diff-added-gutter': rgba(p.green, dark ? 0.1 : 0.12),
+    '--dsw-alias-file-diff-added-marker': p.green,
+    '--dsw-alias-file-diff-deleted-bg': rgba(p.red, dark ? 0.14 : 0.18),
+    '--dsw-alias-file-diff-deleted-gutter': rgba(p.red, dark ? 0.1 : 0.12),
+    '--dsw-alias-file-diff-deleted-marker': p.red,
+    // The JSON tree in tool output, on the same syntax roles as code blocks.
+    '--dsw-alias-json-tree-keyword': p.magenta,
+    '--dsw-alias-json-tree-number': p.orange,
+    '--dsw-alias-json-tree-string': p.green,
+    '--dsw-alias-json-tree-property': p.cyan,
+    '--dsw-alias-json-tree-punctuation': p.fgMuted,
+    '--dsw-alias-json-tree-icon': p.fgSoft,
+    '--dsw-alias-json-tree-hover': rgba(p.fg, dark ? 0.06 : 0.05),
+    // File upload progress track.
+    '--dsw-specific-file-upload-track': rgba(p.fg, dark ? 0.08 : 0.1),
+    // Onboarding illustration accents.
+    '--dsw-alias-onboarding-accent': p.blue,
+    '--dsw-alias-onboarding-secondary-fill': rgba(p.bgHighlight, dark ? 0.5 : 0.42),
+    // macOS "new session" glass; Windows paints that button from the sidebar fill.
+    '--dsw-specific-sidebar-glass-fill': rgba(p.bgHighlight, dark ? 0.4 : 0.34),
+    '--dsw-specific-sidebar-glass-hover': rgba(p.gutter, dark ? 0.52 : 0.42),
+    '--dsw-specific-sidebar-glass-collapsed-fill': rgba(p.bgHighlight, dark ? 0.46 : 0.4),
+    '--dsw-specific-sidebar-glass-collapsed-hover': rgba(p.gutter, dark ? 0.58 : 0.48)
+  }
+}
 
+/* =============================== skins =================================== */
 /** Stable skin ids: the night palette keeps the short id, day gets a suffix. */
 function skinId(palette) {
   return palette.id === 'night' ? 'tokyo-night' : `tokyo-night-${palette.id}`
@@ -781,7 +849,8 @@ export const SKINS = PALETTES.map((p) => ({
   tokens: {
     ...buildStaticTokens(p),
     ...buildSurfaceTokens(p),
-    ...buildFixedTokens(p)
+    ...buildFixedTokens(p),
+    ...buildLiteralCompletion(p)
   }
 }))
 
@@ -923,10 +992,18 @@ export const FROST_ATTRIBUTE = 'data-dwa-frost'
 
 /** Containers that receive the imitation frost texture. */
 export const FROST_SELECTORS = [
-  '[class$="_sidebarCol"]',
-  '[class$="_sidebar"]',
-  '[class$="_sider"]',
-  '[class$="_drawer"]'
+  // Empty on purpose since 0.9.30.
+  //
+  // The grain was painted on the sidebar column only — the sole column that
+  // could take it — while the centre column, the dialogs and the settings panel
+  // got none. Two columns that carry the *same* surface token then differ by a
+  // texture, and that reads exactly like "the main column and the left sidebar
+  // have a different colour": measured live, `sidebar … img=gradient` next to
+  // `center … img=none`, identical `rgba(238, 240, 245, 0.3)` on both.
+  //
+  // The machinery stays (attribute, CSS, diagnostics) so the texture can be
+  // switched back on by listing a selector here; what it may not do is mark one
+  // column out of a row of otherwise identical ones.
 ]
 
 /** Attribute the runtime sets on dialogs that become frosted panels. */
@@ -1047,6 +1124,141 @@ export function buildCardCss() {
 }
 
 /**
+ * Sticky-scrim coats that paint `--dsw-alias-bg-base` a second time.
+ *
+ * In the stock themes that token is the opaque page background, so a component
+ * may coat the page to hide rows scrolling under a sticky header and stay
+ * invisible: the coat and the page are the same colour. Ours carries the acrylic
+ * surface alpha instead, so the second coat lands on the page column's own coat
+ * and reads as a hard-edged colour block. The plugin page's header band was the
+ * visible one — measured 0.34 alpha over the column, with the seam exactly at the
+ * header's paint height (`--plugin-header-paint-height`), full content width.
+ *
+ * The page publishes its own scroll flag, so the coat can stay off at rest, where
+ * there is nothing to hide, and return — frosted — once the list really does
+ * scroll beneath the header.
+ */
+export const SCRIM_CSS_ENABLED = true
+
+export function buildScrimCss() {
+  if (!SCRIM_CSS_ENABLED) return ''
+  const arm = ':root[data-dwa-theme]'
+  // DSH component class names are CSS-module hashes with an unstable prefix
+  // (`V7pFBG_pageBar`, `mP3x-q_frame`), so the readable half is the stable handle.
+  const bar = `${arm} [class*="pageBar"][data-natural]`
+  return [
+    `${bar}::before {`,
+    "  background: transparent !important;",
+    "}",
+    `${bar}[data-scrolled]::before {`,
+    "  background: var(--dsw-alias-bg-base) !important;",
+    "  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter);",
+    "  backdrop-filter: var(--dsw-menu-backdrop-filter);",
+    "}"
+  ].join('\n')
+}
+
+/**
+ * A page's own fill, painted a second time over the acrylic column.
+ *
+ * The same pathology as the sticky scrim above, one level up: a plugin page (or
+ * the settings section that hosts it) may carry a fill of its own, so the whole
+ * content column reads one surface tone deeper than the panel beside it, with a
+ * hard edge at the page's top-left corner. Measured on the cost-meter settings
+ * panel: `#E6E8F1` inside against `#EEEFF4` outside, the boundary exactly the
+ * page box, no rounding, no border.
+ *
+ * There is no selector to write for it. The class is a CSS-module hash, the
+ * element differs per plugin, and `page` / `pageBody` / `detailSection` all
+ * compute `transparent` — the coat comes from something in between. So the
+ * runtime measures instead of naming: it marks the boxes that compute to a
+ * page-sized, edgeless fill (`armPagePlates`), and this rule is what the mark
+ * means. Nothing else in the theme writes that attribute, so switching it off
+ * is the whole revert.
+ */
+export const PLATE_ATTRIBUTE = 'data-dwa-plate'
+export const PLATE_CSS_ENABLED = true
+
+export function buildPlateCss() {
+  if (!PLATE_CSS_ENABLED) return ''
+  const arm = ':root[data-dwa-theme]'
+  return [
+    `${arm} [${PLATE_ATTRIBUTE}] {`,
+    "  background-color: transparent !important;",
+    "  background-image: none !important;",
+    "}"
+  ].join('\n')
+}
+
+/**
+ * The layout columns' own fills.
+ *
+ * Every column paints `--dsw-specific-sidebar-fill` (the sidebar, and on Windows
+ * the frame under it) or `--dsw-alias-bg-base` (the centre), and the shell's own
+ * page components paint the same token again inside them. In the stock themes
+ * that token is opaque, so the coats merge and nobody sees a step. Ours carries
+ * the surface alpha, so three coats over the material field land on a visibly
+ * deeper tone than two: measured on the settings panel, `#E6E8F1` against
+ * `#EEEFF4`, and later on the sidebar against the conversation column.
+ *
+ * So the columns stop painting in **both** palettes, and a single ground — the
+ * frame's coat, over the material field — shows through every one of them.
+ *
+ * The dark palette used to keep a deliberately deeper sidebar (a 0.9.x decision,
+ * documented in the README): it read as two columns by design while the rest of
+ * the chrome was uniform. Reported again on the dark title strip — the sidebar's
+ * logo block measured `#191B26` against the title row's `#1E202D`, with the
+ * boundary exactly the column edge — so that exception is gone too. It is one
+ * line to restore (put the `body:not([data-ds-dark-theme])` guard back on the
+ * selector) if the separation is ever wanted again.
+ *
+ * macOS stays out of it: its sidebar is not a flat fill but the wash gradients
+ * `AppFrame.module.css` composes over the vibrancy layer, and
+ * `background-image: none` here would delete them — the same "washes deliberately
+ * kept" note the scrim section makes. Windows is where the flat fill is.
+ *
+ * The class test is `*=` rather than `$=`: the shell's classes are CSS-module
+ * hashes (`mP3x-q_sidebarCol`) and one added modifier class would make an
+ * `ends-with` selector stop matching — the feature would vanish silently while
+ * the build guard, which only looks for the selector string, stayed green.
+ *
+ * Only `background` is touched: no `position`, no `filter`, nothing that would
+ * turn a column into a containing block (that is what re-anchored the window
+ * controls in v0.3.x).
+ */
+export const COLUMN_CSS_ENABLED = true
+
+export function buildColumnCss() {
+  if (!COLUMN_CSS_ENABLED) return ''
+  const arm = ':root[data-dwa-theme]'
+  // `:root` *is* `<html>`, so a `:root[…] html[…]` chain is a descendant
+  // combinator between an element and itself: it can never match. That is
+  // exactly what shipped first here — the rule compiled, the build guard saw its
+  // selector string, and the whole CSS half silently did nothing while only the
+  // runtime pass worked. Both shell attributes (`data-platform`,
+  // `data-windows-titlebar`) live on `<html>`, so they belong on the `:root`
+  // compound, not after it.
+  const desktop = `${arm}:not([data-platform='darwin'])`
+  const columns = ['_sidebarCol', '_centerCol', '_rightbarCol', '_bottomRow']
+    .map((name) => `${desktop} [class*="${name}"]`)
+    .join(',\n')
+  return [
+    `${columns} {`,
+    "  background-color: transparent !important;",
+    "  background-image: none !important;",
+    "}",
+    // The Windows caption band is a `::before` on the frame that paints the
+    // sidebar's fill over its height — a coat inside the frame that already
+    // paints the same token, i.e. exactly one more than the columns below it.
+    // Clearing the *background* leaves the band itself alone: it is the window's
+    // drag region, and app-regions are geometry, not paint.
+    `${arm}[data-windows-titlebar] [class*="_frame"]::before {`,
+    "  background: transparent !important;",
+    "}"
+  ].join('\n')
+}
+
+/**
  * Frosted dim mask behind open dialogs (the settings window among them).
  *
  * When a modal opens, the shell paints a mask over the page to dim it. The
@@ -1153,6 +1365,11 @@ export function buildBaseCss() {
     // Card sizing and overflow are independent of the acrylic layer, so they live
     // in the always-mounted base rather than in the chrome stylesheet.
     buildCardCss(),
+    // Same reason: a translucent `--dsw-alias-bg-base` double-coats every scrim
+    // regardless of whether the acrylic stage is on.
+    buildScrimCss(),
+    // And the same for the layout columns themselves: one ground, painted once.
+    buildColumnCss(),
 
     layer(NIGHT, ''),
     layer(DAY, ':not([data-ds-dark-theme])')
@@ -1329,7 +1546,10 @@ export function buildChromeCss() {
     // Dialogs get a real frosted panel (25% transparency + 30px blur).
     buildPanelCss(),
     // The dim mask behind an open dialog frosts the interface beneath it.
-    buildMaskCss()
+    buildMaskCss(),
+    // And a page that paints its own fill over the column loses it, so the
+    // content area stays the same surface as the panel around it.
+    buildPlateCss()
   ].join("\n")
 }
 

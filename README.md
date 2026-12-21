@@ -40,7 +40,7 @@ Tokyo Night themes for [DeepSeek Harness](https://github.com/deepseek-ai/deepsee
 | 弹出菜单 / 下拉 / 浮层        | 皮肤下发`--dsw-menu-backdrop-filter`，由桌面端自带材质通路渲染                                                                | `blur(24px) saturate(1.15)`                                    |
 | 对话框（设置窗口等）          | 磨砂面板：定位元素走 `isolation` + 绝对定位 `::before`；**静态元素**（设置窗口常见）改把模糊直接加在元素上，但先排除含 `position: fixed` 后代的对话框 | 底色`rgba(…, 0.75)`（25% 透明）+ `blur(30px)`               |
 | 对话框背景遮罩                | 弹窗背后压暗页面的遮罩挂 `backdrop-filter`，透出磨砂主界面；原生 `<dialog>` 走 `::backdrop`；`prefers-reduced-transparency` 时随模糊层一并停用 | `blur(12px) saturate(1.1)`（`--dwa-mask-blur`）             |
-| 工作区主侧栏                  | 均匀颗粒纹理（纯`background-image`，无方向性、无边缘）                                                                        | 暗色 6% / 亮色 14%（明暗感知不对称，故分开设值）                 |
+| 工作区主侧栏                  | 布局列与 Windows 标题栏带都不再自涂底色，整窗只剩 `frame` 一层底（`buildColumnCss`，见「踩过的坑」第 11 条「一列一层」）；两套色板一致，颗粒纹理机制保留未启用（`FROST_SELECTORS` 为空） | 颗粒 暗色 6% / 亮色 14%（需要时把选择器加回）                   |
 | 卡片与表格（genui）           | 把卡片库自带的`--tv-*` 调色板桥接到我们的别名 token                                                                           | 249 条桥接，覆盖卡片库引用的**全部** `--tv-color-*` 名称                  |
 | 原生控件                      | `color-scheme` 随主题切换                                                                                                     | 滚动条、复选框等原生部件一并跟随                                 |
 | 字体                          | 两个可搜索下拉（界面字体 / 代码字体），列出**本机可用的等宽字体**（含 NF / PL 变体）                                      | 见下文「字体探测」                                               |
@@ -88,6 +88,7 @@ dsh plugin --profile desktop add -w /absolute/path/to/dsh-desktop-acrylic
 
 | 插件版本 | 支持的 DSH | 说明 |
 | --- | --- | --- |
+| **0.9.28+** | **0.2.2-rc.5 已验证** | 实测 DSH 0.2.2-rc.5（`dsh-client-*` 0.2.2-rc.5、cordis 4.1.0、schemastery 3.19.0、genui 0.3.4）：宿主三条路由全部 200、皮肤 token 落盘、`chrome on`；同一版补全文案的「字面色值 token」并修插件页吸顶色块。读清单的 `peerDependencies` 仍按 0.2.x 三条线接受 |
 | **0.9.24+** | **0.2.2-rc.1 已验证** | 实测 DSH 0.2.2-rc.1（`dsh-client-*` 0.2.2-rc.1、cordis 4.1.0、schemastery 3.19.0）：peer 范围扩为 `^0.2.0-rc.1 \|\| ^0.2.1-rc.2 \|\| ^0.2.2-rc.1`。0.2.2 在原色阶里加了一批中间步，新界面的插画 / 预览标签 / `state-done` 都从这些步取色，皮肤已同步补齐（见 0.9.24） |
 | **0.9.0+** | **0.2.0-rc.1 及更高** | peer 依赖对齐 `@deepseek-ai/dsh-client-* @ ^0.2.0-rc.1`、`@deepseek-ai/cordis @ ^4.0.4`；**移除**已下线的 `@deepseek-ai/dsh-client-runtime`，改为声明实际提供服务的包（`dsh-client-store` / `dsh-client-locale` / `dsh-client-ui-theme` / `dsh-client-ui-settings-general`） |
 | **0.9.4+** | **0.2.1-rc.2 已验证** | 实测 DSH 0.2.1-rc.2：`dsh-client-*` 升到 0.2.1-rc.2，故 peer 范围改为并集 `^0.2.0-rc.1 \|\| ^0.2.1-rc.2`，两条线都接受。另**移除** `@deepseek-ai/dsh-client-store` 的 peer 与 inject 声明：该包随运行时打包（客户端代码仍 `require` 它），但**不在共享包清单里**，声明 peer 只会得到「未知包」的误判 |
@@ -163,9 +164,10 @@ dsh-desktop-acrylic/
 ├── src/
 │   ├── theme.mjs          # 调色板、两套皮肤、面板/纹理/字体/桥接 CSS（手写，规范来源）
 │   └── client.tpl.js      # 浏览器半边模板（手写）
-├── scripts/
+├── scripts/               # 维护工具，整个目录不入上传（.npmignore）；安装直取 GitHub 即可
 │   ├── build.mjs          # 构建 + 自检 → 产出下面两项
 │   ├── check-fonts.mjs    # 本机字体扫描的调试工具
+│   ├── check-plate.mjs    # 二次涂面清理的桩 DOM 断言（含振荡回归）
 │   ├── paths.mjs          # 维护脚本共用的路径解析（profile / app.asar）
 │   └── …                  # 维护工具：asar 读取、令牌比对、插件豁免，见 scripts/README.md
 ├── lib/
@@ -176,12 +178,12 @@ dsh-desktop-acrylic/
 │   └── tokyo-night-day.json
 ├── docs/desktop-window-material.md
 ├── cordis.patch.yml       # profile 补丁层：insert 一个 loader 条目
-├── package.json           # dsh.bundle.patch + dsh.client.inject 两处声明
+├── package.json           # DSH 清单：dsh.bundle.patch + dsh.client.inject（不含任何 npm 发布配置）
 └── LICENSE / README.md / .gitignore / .gitattributes / snapdark.png / snaplight.png / setting.png
 ```
 
 ```sh
-node scripts/build.mjs     # 或 npm run build
+node scripts/build.mjs
 ```
 
 构建脚本在写盘前做四类自检，任一条不通过就直接失败：
@@ -208,7 +210,8 @@ curl http://127.0.0.1:<端口>/dark-acrylic/preference   # 回读各 profile 补
 
 ```json
 {
-  "version": 2,
+  "version": 3,
+  "build": "0.9.30+c1e0a506",
   "plugin": "tokyo-night-theme",
   "themes": ["tokyo-night", "tokyo-night-day"],
   "chosen": "tokyo-night",
@@ -219,10 +222,14 @@ curl http://127.0.0.1:<端口>/dark-acrylic/preference   # 回读各 profile 补
   "chrome": true,
   "hosts": 0,
   "hostStats": { "matched": 23, "armed": 0, "skipped": 23 },
-  "frost": 1,
+  "frost": 0,
   "panels": 1,
   "masks": 1,
   "heals": 0,
+  "plateHeals": 0,
+  "pagePlates": 2,
+  "pagePlateTargets": ["div.cm_section 92% rgba(229, 232, 242, 0.54)", "div.wtg9ga_root 98% rgba(238, 240, 245, 0.3)"],
+  "pagePlateDebug": [],
   "layer": "written",
   "fontSource": "probe",
   "fontCount": 18,
@@ -253,6 +260,11 @@ curl http://127.0.0.1:<端口>/dark-acrylic/preference   # 回读各 profile 补
 `div.… → no-mask`（没找到符合「视口级 fixed/absolute 覆盖层」的父级或相邻兄弟——原生
 `<dialog>` 此时仍走 `::backdrop` 规则）。背景没磨砂时先看这一行。
 
+`pagePlates` 是被清掉的**二次涂面**数量；`pagePlateTargets` 逐条给出元素、占所在列的面积、以及被清
+之前的实际颜色；`pagePlateDebug` 给出被**拒绝**的候选及原因（`edged` / `band`），没有候选时是
+`no-scope`（选择器没匹配到列）、`no-ground-token`（读不到底色 token）或 `truncated N`（列内节点超过
+600，扫描被截断）。这行是「明明改完了还有色差」的第一现场：被清掉的与拒绝的候选必须能分开看。
+
 ## 踩过的坑（都写进了构建自检或注释）
 
 1. **不要给布局容器本体加 `backdrop-filter`**：它会让元素成为 `position: fixed` 后代的包含块，
@@ -281,6 +293,22 @@ curl http://127.0.0.1:<端口>/dark-acrylic/preference   # 回读各 profile 补
     补丁文件也进不了运行中的会话）；快照应用的时机还在我们插件 `apply` **之后**，所以启动时 `setTheme`
     总是先赢后输。对策就是 0.8.6 的恢复网：偏好落盘进补丁层（跨重启有效）、DOM 突变 / 点击事件驱动
     heal、`theme/change('system')` 签名**立即**重断言 + 事后回读补丁层判定（真选则让位）。
+11. **一列一层：半透明 token 数的是「叠了几次」，不是「什么颜色」**（0.9.31）。shell 的每列都会自涂
+    一层底，页面/侧栏组件还会在列内**再涂同一层**。官方主题里这个 token 不透明，三层和两层长得一样；
+    我们的皮肤把它做成 0.3 alpha，于是三层比两层肉眼可见地深一档——这就是「主栏目/侧栏有色差」。
+    治法是在**两套色板**下让布局列都不再自涂（剩 `frame` 一层），Windows 标题栏带那条 `::before`
+    也一并清掉（它同样是 frame 已经涂过的那层），并把列内「大于半列、无边框无圆角、填色等于底色
+    token」的盒子按测量清掉（`armPagePlates`）。暗色侧栏深一档原本是刻意设计，后来在暗色标题栏带上
+    又被报成接缝（侧栏 logo 块 `#191B26` vs 标题行 `#1E202D`，边界正是列边），于是这条例外也一并去掉；
+    要恢复只需给选择器加回 `body:not([data-ds-dark-theme])`。
+    另外，**清理规则和测量必须解耦**——被自己的规则清成透明的盒子会「不再合格」，下一趟又标回来，
+    形成 4Hz 闪烁；读之前先摘标记是这条的固定写法，`scripts/check-plate.mjs` 有专门用例。
+12. **`:root` 就是 `<html>`：别再写 `:root[…] html[…]`**（0.9.31 踩过一次，代价是「顶栏没修好、列又失效」
+    整段 CSS 白干）。这是自指的祖先后代关系——`html` 不可能是 `html` 的后代，选择器解析得通、构建守卫
+    照过（它只比对子串），但**一条都匹配不到**；当时只有运行时那一半在工作，看起来就像「改了没生效」。
+    shell 的 `data-platform` / `data-windows-titlebar` 也都在 `<html>` 上，所以它们要接在 `:root`
+    那个复合选择器里：`:root[data-dwa-theme]:not([data-platform='darwin']) [class*="_sidebarCol"]`。
+    构建现在有一条**结构**守卫：任一选择器在 `:root[…]` 之后又出现 `html`，构建直接失败。
 
 ## 已知边界
 
@@ -291,7 +319,82 @@ curl http://127.0.0.1:<端口>/dark-acrylic/preference   # 回读各 profile 补
 
 `prefers-reduced-transparency: reduce` 时模糊层自动停用。
 
+**宿主模糊层（`hosts`）在 0.2.2 上挂不上**：该层要求容器已定位，而 0.2.2 把侧栏与中栏都改成了
+`position: static`；给它们加 `position` 会让窗口控制按钮的 fixed 锚点失效（v0.3.x 的事故），所以
+运行时如实跳过，诊断显示 `hosts 0/4`。视觉损失很小——材质场本身已是模糊的，面板再叠一层等同没有
+变化。真正需要「面板后内容被模糊」的场景（对话框、菜单、遮罩）走的是另一套规则，不受影响。
+
 ## 变更记录
+
+- **0.9.31** — 「主栏目/侧栏/顶栏和旁边有色差」的四次反馈，其实是同一件事：同一个半透明 token 在不同列里**叠了不同的次数**。
+
+  - **量到的证据**：设置面板内容区 `#E6E8F1` 对着面板 `#EEEFF4`，边界是一条直角硬边、正落在页面左上角；主窗口侧栏又比正文多一层——亮色下 `frame`、`_sidebarCol` 和侧栏自己的 `.wtg9ga_root` 都涂 `--dsw-specific-sidebar-fill`（与 `bg-base` 同为 `rgba(238,240,245,0.3)`），而正文只有两层。不透明 token 叠几层都一样，半透明 token 每多一层就是一条看得见的台阶。
+  - **第三处（暗色标题栏带）**：暗色皮肤里侧栏本来就比正文深一档（0.9.x 的刻意设计），但在顶部带上被放大成明显的方块——侧栏 logo 块实地取样 `#191B26`，标题行 `#1E202D`，边界正是列边；而标题栏带自己那条 `frame::before` 又涂了一层 frame 已经涂过的 `--dsw-specific-sidebar-fill`，于是「带子」比下面的列还多一层，接缝只是被挪了一行。
+  - **第四处（选择器修好后又暴露的两处）**：列真的清空之后，现场报告变成「设置菜单里费用的主栏位比周围深」「侧栏和主界面不一致」，而诊断第一次给出了直接证据——`pagePlateDebug` 写着 `section._tabHost_… 100% edged`：设置页的内容面板**占满整列但带圆角**，被「无边框/无圆角」这条守则当成卡片拒掉了；同时 `truncated 2` 说明有两只作用域被 600 节点上限截断，真凶可能根本没扫到。改法：**满列即地面**——面积 ≥ 85% 的盒子即使带圆角/边框也清（卡片是「部分」盒子，仍受边界保护）；节点上限 600 → 2000，并**先扫直接子元素**（页面地面通常就在这层，文档序会把长树的真凶挤到上限之外）；诊断里每条候选/拒绝都带上所在作用域，截断也计数。
+  - **第五处（诊断再升级 + 判定换标尺）**：上一版构建**确实在跑**（`build 0.9.30+586b8210`、`pagePlates: 3`、三列 `bg=rgba(0,0,0,0)`），可两处观感照旧——说明清掉的那几个盒子不是真凶。于是诊断再加一层：报告新增 `content`，逐列打印**祖先链**（`<body>` → 该列，每层实际计算出的底色或「渐变」）与**列内最大的 5 个涂面**（面积、颜色，外加 `b…/r…/sh` 的边框/圆角/阴影标记）；设置对话框也纳入扫描——它此前从未被扫到，因为 `armDialogPanels` 在 0.2.2 上找不到候选（`panels: 0`），而这一趟只扫「已挂磨砂」的面板，现在改成按「最大的 overlay-ish 盒子 + 其最大子元素」自己找。判定同时换标尺：**只有边框或阴影**才否决（这张 shell 里卡片都带 `border: 0.5px`），**圆角不再保护**——圆角正是页面面板的常态，之前就是它让设置页那块内容面板一直留着底色；满列（≥ 85%）即使带边框也清。
+  - **第六处（普查一上线就抓到真凶）**：`content` 第一次报告就把两处都点名了——① `right paints: div.lc-root 95% color(srgb 0.97451 0.978431 0.990196) [b0/r0]`：右栏根节点画的是**不透明**近白，它不是我们的任何表面 token，所以「按 token 比对」永远匹配不上，这就是右栏比主界面浅的原因；② `dialog: none` + `panels: 0`：设置窗口**没有**带 `role="dialog"` / `aria-modal` / `data-shortcut-modal` 里的任何一个，所以它从来没进过扫描范围。改法：① 新增「不透明即地面替身」规则——填色 alpha ≥ 0.95、覆盖满作用域、无边框的盒子直接清（不透明但只占一部分的盒子仍是卡片，保持不动，否则会打洞）；② 对话框改成**结构发现**：`body > :not(#root)` 的 portal 加常见类名，取 ≥15% 视口里最大者，连同它的最大子元素（面板）一起扫，对话框内的「满」阈值取 0.55（内容面板填的是面板，不是整列）；③ 普查新增 `portals` 一行，把 portal 名单和各自底色写出来。断言 20 → **22**。
+  - **测试补强**：`check-plate.mjs` 增加「满列圆角面板」「只有圆角的部分盒子」「不透明满列地面」「不透明部分盒子必须仍被拒」「带边框的卡片必须仍被拒」等用例。
+  - **CSS 半边一度整段无效（已修，教训见「踩过的坑」第 12 条）**：上面两条样式规则最早写成 `:root[data-dwa-theme] html:not([data-platform='darwin']) …`——`:root` 就是 `<html>`，这等于要求 `<html>` 是它自己的后代，**一条都匹配不到**。构建守卫当时只比对子串（`class*="_sidebarCol"` 在，就认为在），运行时那一半照常工作，于是现场表现成「设置页好了、侧栏没好、顶栏没好」——正好是逐次反馈的顺序。现在改成 `:root[data-dwa-theme]:not([data-platform='darwin']) …` 与 `:root[data-dwa-theme][data-windows-titlebar] …`，并新增结构守卫：`:root[…]` 之后再出现 `html` 就构建失败。
+  - **样式层改法（`buildColumnCss`）**：非 macOS 下布局列（`_sidebarCol` / `_centerCol` / `_rightbarCol` / `_bottomRow`）在两套色板下都不再自涂底色，整窗只剩 `frame` 那一层；Windows 标题栏带的 `::before` 底色也一并清掉（只清底色，不动元素——它同时是窗口拖动区，app-region 是几何不是涂色）。macOS 侧栏是 vibrancy 上的洗染渐变，`background-image: none` 会把它删掉，所以排除。类名匹配用 `[class*="_sidebarCol"]` 而不是 `$=`——多挂一个修饰类就会让 `ends-with` 静默失配，而只看选择器字符串的构建守卫照样绿。
+  - **运行时改法（`armPagePlates`）**：这类盒子的类名是 CSS-module 哈希、每个插件都不一样，所以**量而不是猜**——列内面积 ≥ 30%、无边框/无圆角/无阴影、非 `sticky`/`fixed`，且填色**等于底色 token**（`GROUND_TOKENS`，含 `--dsw-specific-sidebar-fill`）的盒子打上 `data-dwa-plate`，由样式表清成透明。不用 alpha 阈值：暗色的页面涂层是 `bg-base` 0.34，侧栏自己那层是 0.32，没有哪个数字能同时区分两者——token 可以。
+  - **评审抓到的 bug（已修）**：这一趟原本直接读 `getComputedStyle().backgroundColor`，可它自己那条规则已经把被标记的盒子置成透明——于是第 N 次 re-arm 标记、第 N+1 次量到透明就摘标记、第 N+2 次再标上：侧栏/页面在 250ms 去抖节奏上以约 4Hz 闪，`pagePlates` 在 1/0 之间跳。修法是**读穿自己的规则**：带标记的节点先摘标记再量，同一次任务里再决定加不加回（浏览器只画一帧）。`pagePlateTargets` 同时改为记录清理前的颜色，否则诊断会写出「清掉了 `rgba(0,0,0,0)`」——与 0.9.27 修过的「诊断说谎」是同一类问题。
+  - **验证**：`node scripts/check-plate.mjs`（新增，**18** 条断言，其中**模拟 CSS 反馈**的振荡回归用例是关键；把「先摘标记再量」那一行删掉，该用例立刻变红，已实测）；`node scripts/build.mjs` 自检共**四条**守卫（列规则存在、不许再被限定回亮色、标题栏带的重复底色必须清掉、`:root[…] html[…]` 这种必然失配的选择器直接失败，外加 bundle 必须仍在调用 `armPagePlates`，防止只留下 CSS 半边）；编码检查全过，构建产物与源一致。
+  - **上传边界**：新增 `.npmignore`，**整个 `scripts/` 不进任何上传**（13 个工具脚本 + `scripts/README.md`；`npm pack --dry-run` 实测 32 项 → 19 项、工具文件 0 个）。仓库里仍保留它们，因为安装可以直接指 GitHub 仓库并免构建；`screenshots.json` 与三张预览图保留在包里，那是上架预览要用的。`scripts/README.md` 里「只有 `build.mjs` 与 `check-fonts.mjs` 会随包发布」的旧说法随之删掉。
+  - **仍然没有的**：没有自动化 UI 测试，视觉结论依旧靠状态文件里的实测字段加截图取样；macOS 未验证。
+
+- **0.9.30** — 找到「主栏目和左侧栏有色差」的真凶：是我们自己给左侧栏单独刷的一层颗粒纹理。
+
+  - **量到的证据**（`frameCensus` 的实测输出，主窗口）：`sidebar 280x1181 bg=rgba(238, 240, 245, 0.3) img=gradient` 与 `center 1626x1181 bg=rgba(238, 240, 245, 0.3) img=none` —— **两块用的是同一个 token，一个 alpha 都不差**，差别只在左侧栏多了一张 `background-image`。
+  - **那张图是哪来的**：`FROST_SELECTORS` 把 `_sidebarCol` 列成了磨砂颗粒的目标（`buildFrostCss` 的 3px 点阵）。它原本是为了让「不能模糊的侧栏」也有材质感，但 0.2.2 里布局列都是 static，真正需要模糊的地方一个都挂不上，于是这层颗粒成了**只有左侧栏有、其它列都没有**的纹理 —— 一行同色的面板里，被单独标出来的那一列看起来就是「色差」。
+  - **改法**：`FROST_SELECTORS` 清空（机制保留：属性、CSS、诊断都在，需要时把选择器加回来即可）。左侧栏与主栏目因此完全同色、同材质，只剩窗口材质场自身的柔光。
+  - 顺带说明：暗色皮肤里两列的色调本来就有意不同（侧栏更深一列），那是 0.9.x 之前确认过的设计；亮色皮肤两列本来就该一致，现在才真的做到。
+
+- **0.9.29** — 为了定位「主栏目和左侧栏有色差」，把诊断做成能自证的两条证据。宿主半边改了代码，**需要完全退出并重启应用**：
+
+  - **为什么上一轮采集是空的**：主窗口和设置窗口是两个渲染进程，两边都往同一个 `dark-acrylic-state.json` 上报，谁最后写谁覆盖。设置窗口那份带着面板和普查的报告，被主窗口随后的上报盖掉了（读到的 `panels: 0`、`scope=div.mP3x-q_overlayLayer 100%` 全是主窗口的）。现在宿主按实例分槽保存：`instances` 最多留 4 条，每条带 `build` / `panels` / `census` / `frame`，顶层字段仍是最后一次完整上报（向后兼容）。
+  - **第二个探针 `frameCensus`**：直接报 `body` / `frame` / `sidebarCol` / `centerCol` / `bottomRow` 各自**实际计算出的背景与是否有渐变**。这一步是因为「有色差」有两种完全相反的成因：两层半透明表面叠涂（硬边）与材质场自身的横向渐变（无硬边），截图无法区分，修法也相反（前者要拆掉一层，后者要压平渐变），先量再修。
+  - **普查放宽并自述**：不再要求浮层是 fixed/absolute，面积阈值 35% → 20%；输出第一行固定是 `scope=…` 或 `no-scope candidates=N viewport=WxH`，失败也能看出卡在哪。缓存签名加入突变修订号，层内内容变了不再返回旧结果。
+  - **不再依赖重启也能生效的客户端规则**：上报前先 `GET` 一次状态文件；如果文件里已有**另一个实例**在 120 秒内写下的「带面板」报告，而本次上报没有面板，就直接让位不覆盖。这样设置窗口那份带面板+普查的报告能留住，主窗口的常规上报不会把它冲掉；超过 120 秒自动恢复（窗口关掉后不会永久阻塞）。宿主分槽在下次真正重启进程后才生效，两条路互不依赖。
+  - 验证：宿主分槽 9 条断言（含 4 条上限与最旧淘汰）、普查与 frame 共 14 条断言（桩 DOM）、上报让位 8 条断言、构建守卫、38 条静态断言、编码检查全过。
+
+- **0.9.28** — 按「所有的都查一遍」做了一次全量体检：查出 1 处结构性失效、1 类口径差异、1 组该补的
+  token，其余核对为健康。
+
+  - **体检方法**（能量化就不靠感觉）：① 用 `dsh-client-ui-theme` 的调色板块逐条比对皮肤覆盖；
+    ② 对 shell 声明的 168 个调色板 token 做差集，再沿 `var()` 链解析到最终值，区分「跟随皮肤」
+    与「字面色值」；③ 插件页那条色块用像素反解 alpha/亮度，而不是目测；④ 运行时判断只看状态文件
+    里的实测字段（`chrome` / `hosts` / `frost` / `panels` / `masks` / `heals` / `plates` / `computed`）。
+  - **补上 29 个字面色值 token**（两套皮肤各 29，总数 438 → 467）：工具栏按钮三件套
+    （`button-tool-bar-fill` / `-hover` / `-fill-invisible`）、菜单分组吸顶底
+    （`menu-group-header-fill`）、JSON 树七色（`json-tree-*`）、文件 diff 六色（`file-diff-*`）、
+    反色描边三色（`border-inverted` / `border-inverted2` / `border-l2-darkmode-thin`）、拖放与图片
+    遮罩（`bg-mask-drop` / `bg-mask-photo`）、上传进度轨（`specific-file-upload-track`）、引导页强调
+    （`onboarding-accent` / `onboarding-secondary-fill`）、macOS 侧栏玻璃（`specific-sidebar-glass-*`
+    四个）。这些在 shell 里是按调色板写死的字面色值，换主题不会跟着变——那个灰掉的工具栏按钮、绿得
+    不对的 diff 都从这里来。取值一律从调色板派生，不新增颜色；`specific-file-upload-track` 是进度轨
+    而不是承字表面，已加入两处「非文字表面」豁免。
+  - **确认 53 个未覆盖的别名本来就跟随皮肤**：它们指向 `--dsw-static-*` 原色阶，而皮肤覆盖了整个
+    色阶，所以 `alias-card-fill`（卡片底）、`alias-hovercard-*`、`alias-label-primary-dimmed` 等
+    实际解析出来的已经是我们的颜色。以前这只是「大概没问题」，现在有解析结果作证据。
+  - **1 处结构性失效（只记录，不改）**：宿主模糊层在新版里永远挂不上，原因见「已知边界」。要不要
+    干脆删掉这一层，等你决定。
+  - **1 处口径差异，不是 bug**：亮色皮肤里 `specific-sidebar-fill` 与 `bg-base` 取同一颜色/透明度
+    是刻意的（侧栏与内容连成一整片，避免竖直接缝），暗色才保留更深的一列。体检时先读源码注释，
+    才没有把它当缺陷改掉。
+  - **同一类风险还有两处（未改动）**：会话页里工具块的吸顶披露头（`[data-disclosure-header]`）与
+    压缩行按钮（`compactionButton`）会像插件页那样二次叠涂。它们没有页面级的 `data-scrolled` 可用，
+    直接做成透明会让正文从标题底下穿过去，所以需要你定口味：保持现状，还是改成「磨砂 + 一层薄底」。
+
+- **0.9.27** — 修「页面顶部长出一块色块」，并把清单里所有 npm 发布配置清掉：
+
+  - **色块根因**：插件页的吸顶页头在页面自己的底色上又盖了一层 `background: var(--dsw-alias-bg-base)`，目的是挡住滚进页头下面的行。官方主题里这个 token 就是页面底色本身（不透明），第二层盖上去等于没盖；我们的皮肤把它做成了 **34% 的亚克力表面**，于是同一位置叠了两层——一层是「表面」，两层就是一块看得见的方块。
+  - **量到的证据**：截图里内容区有一条贯通整宽的硬边（y≈223），边上方比下方正好暗一个 `rgba(22, 22, 30, 0.34)` 的量——三段取样反解出 alpha = 0.34、颜色亮度 ≈ 23，与 `bg-base` 的计算值逐位吻合；边界高度正好是页头的 `--plugin-header-paint-height`（`max(compactHeight, restHeight - offset)`），也就是页头被涂抹的那一段。
+  - **修法**：静止时不涂（`background: transparent !important`），只在页面自己报了 `data-scrolled`（列表真的滚到页头下面了）时才恢复 `bg-base`，并同时挂上 `--dsw-menu-backdrop-filter` 的磨砂。静止时本来无可遮挡，视觉上无缝；滚动时仍是磨砂页头，不会让列表从标题底下穿过去。
+  - 选择器用 CSS-module 类名里**可读的那半段** `[class*="pageBar"]`：DSH 的前缀是构建哈希（`V7pFBG_pageBar`、`mP3x-q_frame`…），不能写死。构建自检加一条：基础样式里没有这条中和规则就构建失败。
+  - **`package.json` 只剩 DSH 清单**：删掉 `publishConfig` / `scripts` / `files` / `keywords` / `repository`——这些都只为 npm 打包发布服务，而本插件不再走 npm 分发（profile 里是 `file:` 链接，或从 GitHub 直装）。保留 `name` / `version` / `type` / `main` / `exports`（模块解析）、`dsh`（bundle 与 client 声明）、`peerDependencies`（DSH 拿它判定版本兼容：`dsh-app-boot` 的 `plugin-compatibility` 先看 `engines.dsh`，没有才逐条比 `@deepseek-ai/dsh*` peer）。
+  - 构建命令随之改成直接 `node scripts/build.mjs`（`npm run build` 随 `scripts` 一起删掉）。
+  - **顺手修掉一个诊断骗人的小 bug**：客户端热重载后，新的模块实例会用 `getElementById` 找回上一实例留下的 `<style>`，但没把它记进 `styleElements.chrome`——于是样式明明生效（`body` 的背景色确实算出了 `--dwa-canvas-base`），诊断行却一直显示 `chrome off`，`unmountStyle()` 也收不回那个元素。现在找回来的元素也记进槽位。
+  - **诊断能自证版本了**：客户端上报新增 `build` 字段（`<版本>+<样式哈希 8 位>`），于是 `~/.dsh/dark-acrylic-state.json` 能直接说出「跑的是哪一版」。改完样式以后，「重载没生效」和「改动无效」是两种完全不同的故障，以前只能靠猜；现在前者一眼可辨。上报版本号 2 → 3。
 
 - **0.9.26** — 修 0.2.2-rc.5 收口主题偏好带来的回归：重启后整套界面退回亮色、插件等于没装。宿主半边改了代码，需要重启应用：
 

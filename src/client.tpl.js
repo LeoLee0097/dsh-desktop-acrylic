@@ -27,6 +27,11 @@ window.__ModuleLoader__.load({
 		//#region tokyo-night: generated data
 		/** Skin catalog (from src/theme.mjs): [night, day]. */
 		const SKINS = /*__SKINS__*/ [];
+		/**
+		 * `<version>+<styles hash>` of the bundle that is running (from build.mjs).
+		 * Reported to the host so the state file proves which build is live.
+		 */
+		const BUNDLE_TAG = /*__BUNDLE_TAG__*/ "";
 		/** Acrylic tuning (from src/theme.mjs). */
 		const ACRYLIC = /*__ACRYLIC__*/ {};
 		/** Stage switch: whether the blur layer ships in this build. */
@@ -51,6 +56,8 @@ window.__ModuleLoader__.load({
 		const PANEL_FLAT_ATTRIBUTE = /*__PANEL_FLAT_ATTRIBUTE__*/ "data-dwa-panel-flat";
 		/** Attribute that frosts the dim mask behind an open dialog. */
 		const MASK_ATTRIBUTE = /*__MASK_ATTRIBUTE__*/ "data-dwa-mask";
+		/** Attribute that clears a page's own fill, measured at runtime. */
+		const PLATE_ATTRIBUTE = /*__PLATE_ATTRIBUTE__*/ "data-dwa-plate";
 		/** Theme applied when the user has not chosen yet. */
 		const DEFAULT_SKIN = /*__DEFAULT_SKIN__*/ "tokyo-night";
 		/** Sentinel for "follow the shell's built-in appearance". */
@@ -232,12 +239,16 @@ window.__ModuleLoader__.load({
 		function mountStyle(slot, id, css) {
 			if (typeof css !== "string" || css.length === 0) return;
 			let element = styleElements[slot];
+			// A previous instance of this module (client hot reload) may have left the
+			// element in the head. Adopt it into the slot as well: without that the
+			// slot stays null, `isChromeMounted()` reports `off` while the stylesheet
+			// is very much applied, and `unmountStyle()` cannot take it back down.
 			if (element === null) element = document.getElementById(id);
 			if (element === null) {
 				element = document.createElement("style");
 				element.id = id;
-				styleElements[slot] = element;
 			}
+			styleElements[slot] = element;
 			if (element.textContent !== css) element.textContent = css;
 			if (!element.isConnected) document.head.appendChild(element);
 		}
@@ -297,6 +308,11 @@ window.__ModuleLoader__.load({
 		let frostCount = 0;
 		/** Number of dialogs currently frosted as panels. */
 		let panelsCount = 0;
+		/** Number of page fills currently cleared (see armPagePlates). */
+		let plateCount = 0;
+		/** What the plate pass cleared, and what it refused to touch. */
+		let plateTargets = [];
+		let plateDebug = [];
 
 		/** Number of dim masks currently frosted behind dialogs. */
 		let maskCount = 0;
@@ -381,13 +397,14 @@ window.__ModuleLoader__.load({
 		/** Drop every attribute we may have set (blur layer and frost texture). */
 		function disarmBlurHosts() {
 			try {
-				const nodes = document.querySelectorAll(`[${HOST_ATTRIBUTE}], [${FROST_ATTRIBUTE}], [${PANEL_ATTRIBUTE}], [${PANEL_FLAT_ATTRIBUTE}], [${MASK_ATTRIBUTE}]`);
+				const nodes = document.querySelectorAll(`[${HOST_ATTRIBUTE}], [${FROST_ATTRIBUTE}], [${PANEL_ATTRIBUTE}], [${PANEL_FLAT_ATTRIBUTE}], [${MASK_ATTRIBUTE}], [${PLATE_ATTRIBUTE}]`);
 				for (const node of Array.prototype.slice.call(nodes)) {
 					node.removeAttribute(HOST_ATTRIBUTE);
 					node.removeAttribute(FROST_ATTRIBUTE);
 					node.removeAttribute(PANEL_ATTRIBUTE);
 					node.removeAttribute(PANEL_FLAT_ATTRIBUTE);
 					node.removeAttribute(MASK_ATTRIBUTE);
+					node.removeAttribute(PLATE_ATTRIBUTE);
 				}
 			} catch {
 				// nothing to clean up
@@ -396,6 +413,9 @@ window.__ModuleLoader__.load({
 			blurHostStats = { matched: 0, armed: 0, skipped: 0 };
 			frostCount = 0;
 			panelsCount = 0;
+			plateCount = 0;
+			plateTargets = [];
+			plateDebug = [];
 			panelDebug = [];
 			frostTargets = [];
 			maskCount = 0;
@@ -757,10 +777,12 @@ window.__ModuleLoader__.load({
 			rearmTimer = setTimeout(() => {
 				rearmTimer = null;
 				if (!ACRYLIC_ENABLED || !readAcrylic() || !isOursActive()) return;
+				censusRevision += 1;
 				armBlurHosts();
 				frostCount = armFrostSurfaces();
 				panelsCount = armDialogPanels();
 				healCardPlates();
+				armPagePlates();
 				if (reportRequest !== null) reportRequest();
 			}, 250);
 		}
@@ -812,6 +834,547 @@ window.__ModuleLoader__.load({
 			}
 			plateHealsCount += healed;
 			return healed;
+		}
+
+		/**
+		 * Clear a fill that is painted a second time.
+		 *
+		 * "Delete the background of the main column so it matches the near-white
+		 * beside it" — then "the settings column is fixed, the sidebar is not" —
+		 * and finally "up here there is still a colour difference" — are three
+		 * reports about the same thing: a *second surface* on top of the one the
+		 * skin already paints. Its owner cannot be named in advance. The settings
+		 * page, the plugin page and the section hosting either of them all compute
+		 * `transparent`, the sidebar's own root is a CSS-module hash, and the
+		 * shell's page components paint the same token at a different depth — so
+		 * three coats land where the theme meant one.
+		 *
+		 * So it is measured. Such a fill is the one box that is (a) far larger than
+		 * anything a card is allowed to be, (b) painted with **our own ground
+		 * colour** rather than some other surface, and (c) **edgeless** — no
+		 * border, no radius, no shadow. A card is defined by exactly those edges,
+		 * and a tint by its colour, which is what separates them without knowing
+		 * either name. Colours are compared against the resolved tokens (see
+		 * `GROUND_TOKENS`) rather than against an alpha number: no single threshold
+		 * can separate a 0.32 column coat from a 0.34 page coat, and the token says
+		 * exactly which is which.
+		 *
+		 * Both palettes scan every column, because both are now meant to be one
+		 * continuous surface.
+		 *
+		 * The mark is an attribute (the stylesheet owns the rule, and the same
+		 * `disarm` pass that drops every other mark drops this one), never an
+		 * inline style, so a later re-run can unmark a box that stopped qualifying.
+		 * The pass must read *through* its own rule — see the unmark-before-read.
+		 * Both counts and refusals are reported: "the seam is still there" and "the
+		 * pass refused the wrong box" have to look different.
+		 */
+		const PLATE_MIN_AREA = 0.3;
+		/**
+		 * A box this large *is* the ground, edges or not.
+		 *
+		 * The edge guard exists to spare cards, and a card is a partial box. A
+		 * plugin page's pane can cover the whole column and still carry rounded
+		 * corners — measured on the cost-meter settings page, where the refused
+		 * candidate was `section._tabHost_… 100% edged` and the content area stayed
+		 * one tone deeper than the panel around it. So edges only protect boxes
+		 * that are *not* the full ground.
+		 */
+		const PLATE_FULL_AREA = 0.85;
+		/** Inside a dialog, the content pane fills a panel, not the column. */
+		const PLATE_DIALOG_FULL_AREA = 0.55;
+		/**
+		 * An opaque fill this solid is a ground substitute whatever its colour.
+		 *
+		 * Measured on the right sidebar: `div.lc-root 95% color(srgb 0.97451
+		 * 0.978431 0.990196)` — an opaque near-white that no token comparison would
+		 * ever match (it is not one of our surface rgba values), and the reason that
+		 * column read lighter than the rest of the interface.
+		 */
+		const PLATE_OPAQUE_ALPHA = 0.95;
+		/**
+		 * Guards against a pathological tree; counted when it bites. Raised from
+		 * 600 after the live report said `truncated 2` — two scopes were cut short,
+		 * which is precisely how a culprit hides (the settings pane has a lot of
+		 * nodes before its tab host in document order).
+		 */
+		const PLATE_SCOPE_LIMIT = 2000;
+
+		/**
+		 * The tokens a repeated coat is painted with.
+		 *
+		 * A second coat is always *our own* ground painted again — the column
+		 * token (`specific-sidebar-fill`) or one of the layer tokens a page uses to
+		 * build a surface. So the test is colour identity, not an alpha threshold.
+		 * An alpha threshold cannot do this job: the dark palette's page coat is
+		 * `bg-base` at 0.34 while its sidebar's own tone is 0.32, so no single
+		 * number separates the two — the token does.
+		 *
+		 * `--dsw-specific-sidebar-fill` is included because both palettes are now
+		 * meant to read as one surface: in the light palette it resolves to the
+		 * very same rgba as `bg-base` anyway, and in the dark palette it is the
+		 * sidebar's own tone, which used to be a deliberate one-step difference and
+		 * was dropped when the same seam was reported on the dark title strip.
+		 */
+		const GROUND_TOKENS = [
+			"--dsw-alias-bg-base",
+			"--dsw-alias-bg-layer-1",
+			"--dsw-alias-bg-layer-2",
+			"--dsw-alias-bg-layer-3",
+			"--dsw-specific-sidebar-fill"
+		];
+
+		/** `#rgb` / `#rrggbb` / `rgb…` / `rgba…` / `color(srgb …)` → channels, else null. */
+		function parseColour(value) {
+			if (typeof value !== "string") return null;
+			const text = value.trim().toLowerCase();
+			if (text === "" || text === "transparent" || text === "none") return null;
+			const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text);
+			if (hex !== null) {
+				const raw = hex[1].length === 3 ? hex[1].replace(/./g, (character) => character + character) : hex[1];
+				return {
+					r: Number.parseInt(raw.slice(0, 2), 16),
+					g: Number.parseInt(raw.slice(2, 4), 16),
+					b: Number.parseInt(raw.slice(4, 6), 16),
+					a: 1
+				};
+			}
+			const srgb = /^color\(srgb\s+([^)/]+?)\s*(?:\/\s*([0-9.]+)\s*)?\)$/.exec(text);
+			if (srgb !== null) {
+				const parts = srgb[1].split(/[\s,]+/).map((part) => Number.parseFloat(part));
+				if (parts.length < 3 || parts.some((part) => !Number.isFinite(part))) return null;
+				return {
+					r: parts[0] * 255,
+					g: parts[1] * 255,
+					b: parts[2] * 255,
+					a: srgb[2] === undefined ? 1 : Number.parseFloat(srgb[2])
+				};
+			}
+			const rgb = /^rgba?\(([^)]+)\)$/.exec(text);
+			if (rgb === null) return null;
+			const parts = rgb[1].split(/[\s,/]+/).filter((part) => part !== "").map((part) => Number.parseFloat(part));
+			if (parts.length < 3 || parts.slice(0, 3).some((part) => !Number.isFinite(part))) return null;
+			return { r: parts[0], g: parts[1], b: parts[2], a: parts.length >= 4 && Number.isFinite(parts[3]) ? parts[3] : 1 };
+		}
+
+		/** Same paint, within rounding: the browser serialises the same token identically. */
+		function sameColour(left, right) {
+			if (left === null || right === null) return false;
+			return (
+				Math.abs(left.r - right.r) <= 2 &&
+				Math.abs(left.g - right.g) <= 2 &&
+				Math.abs(left.b - right.b) <= 2 &&
+				Math.abs(left.a - right.a) <= 0.03
+			);
+		}
+
+		/** The ground tokens as the browser resolves them right now. */
+		function groundFills() {
+			const out = [];
+			for (const scope of [document.body, document.documentElement]) {
+				if (scope === null) continue;
+				const style = window.getComputedStyle(scope);
+				for (const name of GROUND_TOKENS) {
+					const parsed = parseColour(style.getPropertyValue(name));
+					if (parsed !== null && !out.some((known) => sameColour(known, parsed))) out.push(parsed);
+				}
+			}
+			return out;
+		}
+
+		/** `tag.class` — a short readable handle for a measured node. */
+		function plateHandle(node) {
+			return `${node.tagName.toLowerCase()}.${String(node.getAttribute("class") || "").slice(0, 28)}`;
+		}
+
+		function armPagePlates() {
+			if (!isOursActive()) return 0;
+			const qualifying = [];
+			const targets = [];
+			const refused = [];
+			let scopeCount = 0;
+			let truncated = 0;
+			try {
+				const grounds = groundFills();
+				if (grounds.length === 0) {
+					plateCount = 0;
+					plateTargets = [];
+					plateDebug = ["no-ground-token"];
+					return 0;
+				}
+				// Scanned one column at a time, never as the whole window: the area
+				// guard only means something against the column the fill is pretending
+				// to be. Every column is in scope in both palettes — including the
+				// sidebar, whose own root paints the same ground again — because both
+				// palettes now read as one surface (see `buildColumnCss`).
+				const scopeSelectors = [
+					'[class*="_sidebarCol"]',
+					'[class*="_centerCol"]',
+					'[class*="_rightbarCol"]',
+					'[class*="_bottomRow"]',
+					`[${PANEL_ATTRIBUTE}]`,
+					`[${PANEL_FLAT_ATTRIBUTE}]`
+				];
+				// Scopes carry their own "this box is the ground" ratio: a column's
+				// ground fills it, while a dialog's content pane fills only a panel —
+				// measured on the settings window that is ~65%, not 85%.
+				const scopes = [];
+				const addScope = (node, fullRatio) => {
+					if (node === null || node === undefined) return;
+					if (scopes.some((entry) => entry.node === node)) return;
+					scopes.push({ node, fullRatio });
+				};
+				for (const selector of scopeSelectors) {
+					for (const node of Array.prototype.slice.call(document.querySelectorAll(selector), 0, 2)) {
+						addScope(node, PLATE_FULL_AREA);
+					}
+				}
+				// A dialog we never armed is still a place a page lives: the settings
+				// window's content pane kept an extra coat because `armDialogPanels`
+				// found no candidate (`panels: 0`, and the live census answered
+				// `dialog: none` — the shell marks that window with none of the
+				// ARIA/role attributes). So portals are found structurally instead:
+				// anything portalled beside `#root`, plus the usual overlay-ish class
+				// names, whichever is largest and at least a fifth of the viewport.
+				try {
+					const viewport = window.innerWidth * window.innerHeight;
+					const candidates = document.querySelectorAll(
+						'body > :not(#root), [role="dialog"], [aria-modal="true"], [data-shortcut-modal], ' +
+							'[class*="_overlay"], [class*="_panel"], [class*="_dialog"], [class*="_modal"], [class*="_sheet"]'
+					);
+					let overlay = null;
+					let overlayArea = 0;
+					for (const node of Array.prototype.slice.call(candidates, 0, 60)) {
+						const box = node.getBoundingClientRect();
+						const area = box.width * box.height;
+						if (!(viewport > 0) || area < viewport * 0.15 || area <= overlayArea) continue;
+						overlay = node;
+						overlayArea = area;
+					}
+					if (overlay !== null) {
+						addScope(overlay, PLATE_DIALOG_FULL_AREA);
+						let panel = null;
+						let panelArea = 0;
+						for (const child of Array.prototype.slice.call(overlay.children)) {
+							const box = child.getBoundingClientRect();
+							const area = box.width * box.height;
+							if (area > panelArea) {
+								panel = child;
+								panelArea = area;
+							}
+						}
+						addScope(panel, PLATE_DIALOG_FULL_AREA);
+					}
+				} catch {
+					// a probe must never take the interface down with it
+				}
+				scopeCount = scopes.length;
+				for (const entry of scopes) {
+					const scope = entry.node;
+					const fullRatio = entry.fullRatio;
+					const scopeBox = scope.getBoundingClientRect();
+					const scopeArea = scopeBox.width * scopeBox.height;
+					if (!(scopeArea > 0)) continue;
+					const scopeHandle = String(scope.getAttribute("class") || "").slice(0, 24);
+					// Direct children first: the ground of a page is drawn by one of
+					// them, and document order would otherwise let a long tree push it
+					// past the cap (the live report said `truncated 2` before this).
+					const seen = new Set();
+					const nodes = [];
+					for (const node of Array.prototype.slice.call(scope.children)) {
+						seen.add(node);
+						nodes.push(node);
+					}
+					for (const node of Array.prototype.slice.call(scope.querySelectorAll("*"))) {
+						if (seen.has(node)) continue;
+						seen.add(node);
+						nodes.push(node);
+					}
+					if (nodes.length > PLATE_SCOPE_LIMIT) truncated += 1;
+					for (const node of nodes.slice(0, PLATE_SCOPE_LIMIT)) {
+						// Never our own painted surfaces: the panel fill and the mask are
+						// the acrylic itself, and the host/frost marks carry their own rules.
+						if (
+							node.hasAttribute(HOST_ATTRIBUTE) ||
+							node.hasAttribute(PANEL_ATTRIBUTE) ||
+							node.hasAttribute(PANEL_FLAT_ATTRIBUTE) ||
+							node.hasAttribute(MASK_ATTRIBUTE) ||
+							node.hasAttribute(FROST_ATTRIBUTE)
+						) {
+							continue;
+						}
+						// Our own rule clears a marked box, so the measurement has to look
+						// *through* it: unmark, read, and let the tail re-mark. Without
+						// this the pass measures its own override, decides the box no
+						// longer qualifies, unmarks it — and the next re-arm marks it
+						// again, flipping the ground at the re-arm cadence. Removing and
+						// re-adding inside one task means the browser paints once.
+						if (node.hasAttribute(PLATE_ATTRIBUTE)) node.removeAttribute(PLATE_ATTRIBUTE);
+						// Size first, style second: a repeated coat is one or two nodes, so
+						// the style read stays on a handful of boxes however big the page
+						// tree is (this runs on every mutation burst).
+						const box = node.getBoundingClientRect();
+						const area = box.width * box.height;
+						if (area < scopeArea * PLATE_MIN_AREA) continue;
+						const style = window.getComputedStyle(node);
+						const fill = parseColour(style.backgroundColor);
+						if (fill === null) continue;
+						const groundFill = grounds.some((ground) => sameColour(fill, ground));
+						const opaque = fill.a >= PLATE_OPAQUE_ALPHA;
+						// Either our ground painted again, or an opaque replacement for it.
+						if (!groundFill && !opaque) continue;
+						// A card in this shell is defined by a **border or a shadow**
+						// (`.card`, `.lc-card`, the settings cards all carry
+						// `border: 0.5px solid …`); a plugin page's pane usually has only a
+						// radius. So a radius alone must not veto a box, or a rounded
+						// content pane stays one tone deeper than the panel around it —
+						// which is exactly what the settings page reported.
+						const bordered =
+							Number.parseFloat(style.borderTopWidth) > 0 ||
+							Number.parseFloat(style.borderLeftWidth) > 0 ||
+							(style.boxShadow !== "" && style.boxShadow !== "none");
+						// A sticky or fixed band is a bar that has to occlude what scrolls
+						// under it, never the page ground.
+						const band = style.position === "fixed" || style.position === "sticky";
+						// A box that covers its scope is the ground whatever its edges.
+						const full = area >= scopeArea * fullRatio;
+						const percent = Math.round((area / scopeArea) * 100);
+						// Only a border or a shadow vetoes, and only a *partial* box: radius
+						// is a page pane's normal shape, so it must not protect a surface
+						// that is the content ground. An opaque fill additionally has to be
+						// the full ground — a partial opaque box is a card or an inner
+						// panel, and clearing it would punch a hole.
+						if (band || (bordered && !full) || (!groundFill && !full)) {
+							if (refused.length < 5) {
+								const why = band ? "band" : bordered ? "bordered" : "opaque-partial";
+								refused.push(`${plateHandle(node)} ${percent}% ${why} @${scopeHandle}`);
+							}
+							continue;
+						}
+						qualifying.push(node);
+						if (targets.length < 5) {
+							targets.push(`${plateHandle(node)} ${percent}% ${style.backgroundColor} @${scopeHandle}`);
+						}
+					}
+				}
+			} catch {
+				// a probe must never take the interface down with it
+			}
+			// Marks are reconciled even after a failed scan, so a throw cannot leave a
+			// stale claim behind.
+			try {
+				for (const node of Array.prototype.slice.call(document.querySelectorAll(`[${PLATE_ATTRIBUTE}]`))) {
+					if (!qualifying.includes(node)) node.removeAttribute(PLATE_ATTRIBUTE);
+				}
+				for (const node of qualifying) node.setAttribute(PLATE_ATTRIBUTE, "");
+			} catch {
+				// same rule as above
+			}
+			plateCount = qualifying.length;
+			plateTargets = targets;
+			plateDebug = scopeCount === 0 ? ["no-scope"] : refused;
+			if (truncated > 0) plateDebug.push(`truncated ${truncated}`);
+			return plateCount;
+		}
+
+		/**
+		 * What paints each column, and what paints *behind* it?
+		 *
+		 * The plate pass reports what it cleared. When a reported seam survives
+		 * that, the useful question changes: it is no longer "which box did we
+		 * miss" but "what is the actual stack here". This census answers the second
+		 * one for every column — the ancestor chain from `<body>` down (each
+		 * element's computed background), then the biggest painters inside it. If a
+		 * column's tone comes from an ancestor, the chain shows it; if from a
+		 * descendant, the list shows it; if from neither, the difference is the
+		 * material field itself and no amount of clearing will move it.
+		 *
+		 * Read-only, on the report cadence, and bounded (4 columns × 400 nodes).
+		 */
+		function contentCensus() {
+			const rows = [];
+			try {
+				const describe = (label, scope) => {
+					const box = scope.getBoundingClientRect();
+					const area = box.width * box.height;
+					if (!(area > 0)) {
+						rows.push(`${label}: ${Math.round(box.width)}x${Math.round(box.height)}`);
+						return;
+					}
+					const chain = [];
+					for (let cursor = scope; cursor !== null && cursor !== document.body; cursor = cursor.parentElement) {
+						const style = window.getComputedStyle(cursor);
+						const alpha = colorAlpha(style.backgroundColor);
+						const image = style.backgroundImage;
+						const paints = alpha > 0.02 ? style.backgroundColor : image !== "" && image !== "none" ? "img" : "-";
+						chain.unshift(`${plateHandle(cursor)}=${paints}`);
+					}
+					rows.push(`${label} ${Math.round(box.width)}x${Math.round(box.height)} chain: ${chain.join(" > ")}`);
+					const found = [];
+					for (const node of [scope, ...Array.prototype.slice.call(scope.querySelectorAll("*"), 0, 400)]) {
+						const rect = node.getBoundingClientRect();
+						const nodeArea = rect.width * rect.height;
+						if (nodeArea < area * 0.05) continue;
+						const style = window.getComputedStyle(node);
+						if (colorAlpha(style.backgroundColor) <= 0.02) continue;
+						// Edges are reported because they are the discriminator: a card
+						// carries a border or a shadow, a page pane usually only a radius.
+						const edge = `b${Number.parseFloat(style.borderTopWidth) || 0}/r${Number.parseFloat(style.borderRadius) || 0}${style.boxShadow !== "" && style.boxShadow !== "none" ? "/sh" : ""}`;
+						found.push({
+							area: nodeArea,
+							text: `${plateHandle(node)} ${Math.round((nodeArea / area) * 100)}% ${style.backgroundColor} [${edge}]`
+						});
+					}
+					found.sort((left, right) => right.area - left.area);
+					rows.push(`${label} paints: ${found.length === 0 ? "none>=5%" : found.slice(0, 5).map((entry) => entry.text).join(" | ")}`);
+				};
+				for (const [label, selector] of [
+					["sidebar", '[class*="_sidebarCol"]'],
+					["center", '[class*="_centerCol"]'],
+					["right", '[class*="_rightbarCol"]']
+				]) {
+					const scope = document.querySelector(selector);
+					if (scope === null) rows.push(`${label}: none`);
+					else describe(label, scope);
+				}
+				// A dialog is portalled beside the frame, so a settings page's tone
+				// lives in its own chain rather than in a column.
+				let dialog = null;
+				let dialogArea = 0;
+				for (const node of Array.prototype.slice.call(document.querySelectorAll('[role="dialog"], [aria-modal="true"], [data-shortcut-modal]'), 0, 20)) {
+					const box = node.getBoundingClientRect();
+					const area = box.width * box.height;
+					if (area > dialogArea) {
+						dialog = node;
+						dialogArea = area;
+					}
+				}
+				if (dialog === null) rows.push("dialog: none");
+				else describe("dialog", dialog);
+				// Everything portalled beside #root, whatever it is called: the shell
+				// marks its settings window with none of the ARIA attributes, so this
+				// line is what names it when the structural search still misses.
+				const viewport = window.innerWidth * window.innerHeight;
+				const portals = [];
+				for (const node of Array.prototype.slice.call(document.body === null ? [] : document.body.children, 0, 8)) {
+					if (node.id === "root") continue;
+					const box = node.getBoundingClientRect();
+					const area = box.width * box.height;
+					if (!(viewport > 0) || area < viewport * 0.05) continue;
+					const style = window.getComputedStyle(node);
+					portals.push(`${plateHandle(node)} ${Math.round(box.width)}x${Math.round(box.height)} ${style.backgroundColor}`);
+				}
+				rows.push(`portals: ${portals.length === 0 ? "none>=5%viewport" : portals.join(" | ")}`);
+			} catch (error) {
+				rows.push(`census-error ${String(error && error.message ? error.message : error).slice(0, 80)}`);
+			}
+			return rows;
+		}
+
+		/**
+		 * Who paints inside the topmost overlay?
+		 *
+		 * A translucent skin turns every stacked coat into a visible tone step, and
+		 * the report is almost always "some element painted a surface its ancestor
+		 * had already painted" — the plugin page's sticky header band was one. The
+		 * culprit cannot be found by grepping the bundles: component class names are
+		 * CSS-module hashes, and plugin stylesheets arrive minified or compressed.
+		 * The live panel can be measured instead, so this census lists the biggest
+		 * background painters inside the topmost large overlay, with the colour that
+		 * was actually computed. A seam then gets attributed instead of guessed.
+		 */
+		let censusCache = [];
+		let censusSignature = "";
+		/**
+		 * Bumped on every mutation burst. The signature below includes it, because
+		 * the only thing a cached census keyed on the scope's class and area can
+		 * guarantee is that the scope stayed put — not that its contents did.
+		 */
+		let censusRevision = 0;
+
+		function overlayCensus() {
+			try {
+				const viewport = window.innerWidth * window.innerHeight;
+				const size = `${window.innerWidth}x${window.innerHeight}`;
+				if (!(viewport > 0)) return [`no-viewport ${size}`];
+				let scope = null;
+				let bestArea = 0;
+				const candidates = document.querySelectorAll(
+					'[role="dialog"], [aria-modal="true"], [data-shortcut-modal], [class*="_panel"], [class*="_overlay"]'
+				);
+				for (const node of Array.prototype.slice.call(candidates, 0, 60)) {
+					const box = node.getBoundingClientRect();
+					const area = box.width * box.height;
+					if (area < viewport * 0.2 || area <= bestArea) continue;
+					scope = node;
+					bestArea = area;
+				}
+				if (scope === null) return [`no-scope candidates=${candidates.length} viewport=${size}`];
+				const label = `${scope.tagName.toLowerCase()}.${String(scope.getAttribute("class") || "").slice(0, 40)} ${Math.round((bestArea / viewport) * 100)}%`
+				const signature = `${label}|${censusRevision}`;
+				if (signature === censusSignature) return censusCache;
+				const rows = [];
+				for (const node of Array.prototype.slice.call(scope.querySelectorAll("*"), 0, 1500)) {
+					const style = window.getComputedStyle(node);
+					const colour = style.backgroundColor;
+					const image = style.backgroundImage;
+					const painted =
+						(colour !== "" && colour !== "rgba(0, 0, 0, 0)" && colour !== "transparent") ||
+						(image !== "" && image !== "none" && image.indexOf("gradient") >= 0);
+					if (!painted) continue;
+					const box = node.getBoundingClientRect();
+					const area = box.width * box.height;
+					if (area < viewport * 0.02) continue;
+					const classes = String(node.getAttribute("class") || "").slice(0, 40);
+					rows.push({
+						area,
+						text: `${node.tagName.toLowerCase()}.${classes} ${Math.round((area / viewport) * 100)}% ${colour}`
+					});
+				}
+				rows.sort((a, b) => b.area - a.area);
+				censusCache = [`scope=${label}`, ...rows.slice(0, 7).map((row) => row.text)];
+				if (rows.length === 0) censusCache.push(`none-painted>=2% nodes=${scope.querySelectorAll("*").length}`);
+				censusSignature = signature;
+				return censusCache;
+			} catch (error) {
+				return [`census-error ${String(error && error.message ? error.message : error).slice(0, 80)}`];
+			}
+		}
+
+		/**
+		 * What paints the window's own columns?
+		 *
+		 * "The main column and the left sidebar look different" can mean two very
+		 * different things: two translucent coats stacked (a hard seam), or the
+		 * material field's own horizontal wash (a gradient, no seam). They are
+		 * indistinguishable in a screenshot, and opposite fixes follow from them, so
+		 * the columns are reported with the background each one actually computes.
+		 */
+		function frameCensus() {
+			try {
+				const rows = [];
+				const describe = (label, node) => {
+					if (node === null) return;
+					const style = window.getComputedStyle(node);
+					const box = node.getBoundingClientRect();
+					const image = style.backgroundImage;
+					const paints = image !== "" && image !== "none" ? (image.indexOf("gradient") >= 0 ? "gradient" : "image") : "none";
+					rows.push(
+						`${label} ${Math.round(box.width)}x${Math.round(box.height)} bg=${style.backgroundColor} img=${paints}`
+					);
+				};
+				describe(
+					"body",
+					document.body
+				);
+				describe("frame", document.querySelector('[class*="_frame"]'));
+				describe("sidebar", document.querySelector('[class*="_sidebarCol"]'));
+				describe("center", document.querySelector('[class*="_centerCol"]'));
+				describe("bottom", document.querySelector('[class*="_bottomRow"]'));
+				return rows;
+			} catch {
+				return [];
+			}
 		}
 
 		/**
@@ -935,8 +1498,9 @@ window.__ModuleLoader__.load({
 					armBlurHosts();
 					frostCount = armFrostSurfaces();
 					panelsCount = armDialogPanels();
-						startFrostObserver();
+					startFrostObserver();
 					healCardPlates();
+					armPagePlates();
 				} else {
 					disarmBlurHosts();
 					stopFrostObserver();
@@ -1195,16 +1759,62 @@ window.__ModuleLoader__.load({
 			}
 		}
 
+		/**
+		 * The state file is shared by every renderer, so read it before writing.
+		 *
+		 * The main window and the settings window are separate documents that both
+		 * report here, and the store keeps one report — the last one wins. The only
+		 * report that can explain a seam is the one taken with the dialog open, and
+		 * the main window would overwrite it a moment later. Checking first costs one
+		 * localhost GET and keeps the useful report readable.
+		 */
+		async function readRemoteState() {
+			try {
+				const response = await fetch(STATE_ROUTE, { headers: { accept: "application/json" } });
+				if (!response || response.ok !== true) return null;
+				const value = await response.json();
+				return value !== null && typeof value === "object" ? value : null;
+			} catch {
+				return null;
+			}
+		}
+
+		/** How long a dialog report may stay in the file against a panel-less writer. */
+		const PANEL_REPORT_GRACE_MS = 120000;
+
+		/**
+		 * Should this panel-less report stand down?
+		 *
+		 * True only when the file currently holds another instance's report taken
+		 * with a dialog open, and it is fresh enough to still describe the screen.
+		 * The window closes on its own: once the dialog report ages past the grace
+		 * period, ordinary reports resume even if that instance never writes again.
+		 */
+		function preferPreviousReport(previous, panels, now) {
+			if (panels > 0) return false;
+			if (previous === null || typeof previous !== "object") return false;
+			if (previous.instance === INSTANCE_ID) return false;
+			if (!(typeof previous.panels === "number" && previous.panels > 0)) return false;
+			const at = Date.parse(String(previous.at || ""));
+			if (!Number.isFinite(at)) return false;
+			return now - at < PANEL_REPORT_GRACE_MS;
+		}
+
 		/** Push a status snapshot; diagnostics only, never throws. */
 		async function report() {
 			try {
 				const surfaceProbe = probeCardSurfaces();
 				const cardRules = probeCardRules();
+				if (preferPreviousReport(await readRemoteState(), panelsCount, Date.now())) return;
 				await fetch(STATE_ROUTE, {
 					method: "PUT",
 					headers: { "content-type": "application/json" },
 					body: JSON.stringify({
-						version: 2,
+						// 3 added `build`: the identity of the bundle that is actually
+						// running. Without it there is no way to tell "the reload did
+						// not take" from "the change did not work".
+						version: 3,
+						build: BUNDLE_TAG,
 						plugin: "tokyo-night-theme",
 						themes: SKINS.map((skin) => skin.id),
 						chosen: readChosen(),
@@ -1220,11 +1830,17 @@ window.__ModuleLoader__.load({
 						panelDebug: panelDebug.slice(0, 4),
 						surfaceProbe,
 						cardRules,
+						census: overlayCensus(),
+						content: contentCensus(),
+						frame: frameCensus(),
 						cardFont: probeCardFont(),
 						masks: maskCount,
 						maskDebug: maskDebug.slice(0, 4),
 						heals: healsCount,
 						plateHeals: plateHealsCount,
+						pagePlates: plateCount,
+						pagePlateTargets: plateTargets.slice(0, 4),
+						pagePlateDebug: plateDebug.slice(0, 4),
 						layer: layerStatus,
 						fontSource: fontSource,
 						fontCount: fontCount,
@@ -1727,6 +2343,9 @@ window.__ModuleLoader__.load({
 						maskDebug: maskDebug.slice(0, 4),
 						heals: healsCount,
 						plateHeals: plateHealsCount,
+						// The plate evidence travels in the status report, not the row:
+						// the row's detail line already carries nine counters and the
+						// store would only copy fields it knows.
 						fontSource: fontSource,
 						fontCount: fontCount,
 						frostTargets: frostTargets.slice(0, 6),
@@ -1973,6 +2592,13 @@ window.__ModuleLoader__.load({
 		exports.STATE_ROUTE = STATE_ROUTE;
 		exports.apply = apply;
 		exports.inject = inject;
+		// Exported so a test can drive the overlay census with a stub DOM: it is
+		// the only probe that has to run against a live panel to be useful, and a
+		// probe that silently returns nothing would waste a round trip.
+		exports.overlayCensus = overlayCensus;
+		exports.frameCensus = frameCensus;
+		exports.preferPreviousReport = preferPreviousReport;
+		exports.INSTANCE_ID = INSTANCE_ID;
 		return module.exports;
 	}
 });

@@ -1,0 +1,28 @@
+# What an upload may contain.
+#
+# The maintenance toolkit is deliberately absent. `scripts/` holds the build
+# script and the research tools that read ~/.dsh and the installed app.asar on
+# the maintainer's own machine — a plugin upload should not carry them, and a
+# user should not be asked to install them. They stay in the repository (and the
+# build keeps working from GitHub) because maintenance needs them there.
+#
+# Note: once this file exists npm no longer applies .gitignore while packing, so
+# the relevant entries are carried over below.
+scripts/
+
+# Scratch and local study output.
+state/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Outputs the maintenance scripts write into the current directory.
+static-tokens.json
+update-plan.json
+
+# Local tarballs and profile backups.
+*.tgz
+*.bak-*
