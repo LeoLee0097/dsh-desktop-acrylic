@@ -1,0 +1,50 @@
+{
+  "manuscript_counts": {
+    "dataset_A_total_records": 3440,
+    "dataset_A_training_repetitions": 2752,
+    "dataset_A_test_repetitions": 688,
+    "random_walk_states": 40000,
+    "random_walk_training_states": 35000,
+    "random_walk_validation_states": 5000,
+    "dataset_B_total_records": 6510,
+    "dataset_B_20pct_holdout": 130.20000000000002,
+    "dataset_B_source_abstract_reference_points": 517,
+    "dataset_B_manuscript_reference_points": 651,
+    "difference_reference_points": 134
+  },
+  "ratio_checks": {
+    "mean_reduction_ARC_vs_static_W3KNN_pct": 16.94915254237288,
+    "rmse_reduction_ARC_vs_static_W3KNN_pct": 29.914529914529915,
+    "seed_channel_effect_over_physics_mean_ratio": 33.166666666666664,
+    "dataset_B_RF_plus_Mag_mean_gain_official_m": 0.3800000000000001,
+    "dataset_B_RF_plus_Mag_mean_gain_holdout_m": 0.19999999999999973,
+    "dataset_B_ARC_RMSE_reduction_vs_RF_Mag_official_pct": 14.498141263940525,
+    "dataset_B_ARC_RMSE_reduction_vs_RF_Mag_holdout_pct": 28.346456692913385,
+    "spacing_2m_to_4m_PI_NGRC_pct": 5.555555555555561,
+    "spacing_2m_to_4m_GeoFormer_CF_pct": 3.472222222222225,
+    "spacing_2m_to_4m_ARC_Pos_pct": 15.21739130434784
+  },
+  "exact_binomial_checks": {
+    "cover_303_of_344_pct": 88.0813953488372,
+    "p_two_sided_303_of_344_vs_0.90": 0.24193659167214324,
+    "cover_304_of_344_pct": 88.37209302325581,
+    "p_two_sided_304_of_344_vs_0.90": 0.3220831961113797
+  },
+  "protocol_flags": {
+    "deterministic_W3KNN_varies_across_10_reported_seeds": {
+      "mean": 0.56,
+      "sd": 0.02
+    },
+    "implication": "Regime C must vary the train/test repetition draw; model seeds alone cannot change deterministic W3KNN.",
+    "spatial_paired_test_exact_floor_n5_two_sided": 0.0625,
+    "spatial_holm_comparisons": 6,
+    "table7_RF_plus_Mag_improvement_vs_RF_official_m": 0.3800000000000001,
+    "table7_RF_plus_Mag_improvement_vs_RF_holdout_m": 0.19999999999999973,
+    "manuscript_claim_at_most_m": 0.04,
+    "physics_informed_4m_range_excluding_ARC_m": [
+      1.49,
+      1.52
+    ],
+    "ARC_4m_error_m": 1.59
+  }
+}

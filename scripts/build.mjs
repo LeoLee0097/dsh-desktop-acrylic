@@ -330,8 +330,20 @@ const NON_TEXT_SURFACE = [
   /^--dsw-alias-bg-skeleton$/,
   /^--dsw-specific-file-upload-track$/
 ]
-const TEXT_SURFACE = [/^--dsw-alias-bg-/, /^--dsw-specific-/, /^--dwa-(root|canvas)-base$/, /^--dwa-panel-fill$/]
+const TEXT_SURFACE = [/^--dsw-alias-bg-/, /^--dsw-alias-card-fill/, /^--dsw-specific-/, /^--dwa-(root|canvas)-base$/, /^--dwa-panel-fill$/]
 const GROUNDS = ['--dwa-root-base', '--dwa-canvas-base']
+
+// 0.4's card-fill aliases point at the shell's neutral ramp, which the skins
+// re-map to opaque text colours. A skin that omits them paints opaque white
+// cards on the light skin and near-light cards on the dark one (the forge
+// review page notices were the first visible report). Require the skins to
+// carry the glass surfaces themselves; the translucency check below then
+// validates them like every other text-bearing surface.
+for (const skin of SKINS) {
+  if (typeof skin.tokens['--dsw-alias-card-fill'] !== 'string' || typeof skin.tokens['--dsw-alias-card-fill-hover'] !== 'string') {
+    throw new Error(`build: skin ${skin.id} must set --dsw-alias-card-fill and --dsw-alias-card-fill-hover`)
+  }
+}
 
 const parseColour = (value) => {
   const rgba = /^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)$/.exec(value)

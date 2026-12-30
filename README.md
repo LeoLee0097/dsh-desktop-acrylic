@@ -88,6 +88,7 @@ dsh plugin --profile desktop add -w /absolute/path/to/dsh-desktop-acrylic
 
 | 插件版本 | 支持的 DSH | 说明 |
 | --- | --- | --- |
+| **0.9.33+** | **0.4.0-rc.1 已验证** | 实测 DSH 0.4.0-rc.1：运行 bundle `0.9.33+ff8590f0`，peer 范围含 `^0.4.0-rc.1`；补齐 0.4 新增的卡片表面别名，代码评审页在 Tokyo Night 亮/暗两套皮肤下均为半透明卡片（470 tokens） |
 | **0.9.28+** | **0.2.2-rc.5 已验证** | 实测 DSH 0.2.2-rc.5（`dsh-client-*` 0.2.2-rc.5、cordis 4.1.0、schemastery 3.19.0、genui 0.3.4）：宿主三条路由全部 200、皮肤 token 落盘、`chrome on`；同一版补全文案的「字面色值 token」并修插件页吸顶色块。读清单的 `peerDependencies` 仍按 0.2.x 三条线接受 |
 | **0.9.24+** | **0.2.2-rc.1 已验证** | 实测 DSH 0.2.2-rc.1（`dsh-client-*` 0.2.2-rc.1、cordis 4.1.0、schemastery 3.19.0）：peer 范围扩为 `^0.2.0-rc.1 \|\| ^0.2.1-rc.2 \|\| ^0.2.2-rc.1`。0.2.2 在原色阶里加了一批中间步，新界面的插画 / 预览标签 / `state-done` 都从这些步取色，皮肤已同步补齐（见 0.9.24） |
 | **0.9.0+** | **0.2.0-rc.1 及更高** | peer 依赖对齐 `@deepseek-ai/dsh-client-* @ ^0.2.0-rc.1`、`@deepseek-ai/cordis @ ^4.0.4`；**移除**已下线的 `@deepseek-ai/dsh-client-runtime`，改为声明实际提供服务的包（`dsh-client-store` / `dsh-client-locale` / `dsh-client-ui-theme` / `dsh-client-ui-settings-general`） |
@@ -325,6 +326,13 @@ curl http://127.0.0.1:<端口>/dark-acrylic/preference   # 回读各 profile 补
 变化。真正需要「面板后内容被模糊」的场景（对话框、菜单、遮罩）走的是另一套规则，不受影响。
 
 ## 变更记录
+
+- **0.9.33** — 适配 DSH 0.4 新增的「代码评审」页等卡片表面：亮色 Acrylic 下提示卡是纯白块，暗色下是近白块。
+
+  - **根因**：0.4 的评审页（以及 deliverables / plan / schedule 的卡片）用到 `--dsw-alias-card-fill` / `--dsw-alias-card-fill-hover` / `--dsw-alias-card-tile-fill`。官方皮肤把 `card-fill` 指向 `--dsw-static-neutral-50`（亮色） / `--dsw-static-neutral-850`（暗色），而本皮肤的色阶重映射后，亮色 `neutral-50 = #fbfcfe`、暗色 `neutral-50 = #c0caf5`；0.9.32 的 467 个 token 没有覆盖这三条别名，于是回退到不透明近白。修复前亮色实测卡片填充 `#fafcfe`，与页面上的玻璃表面明显不同。
+  - **改法**：`surfaceTable` 把三条卡片别名并入三级玻璃表面（与 `bg-layer-1/2/3` 相同的取值：亮色 `0.24 / 0.54 / 0.72`，暗色 `0.32 / 0.40 / 0.48`），卡片重新半透明；token 总数 467 → 470。
+  - **守卫**：`build.mjs` 要求每套皮肤都声明 `card-fill` 与 `card-fill-hover`，并把它们纳入不透明度校验（`TEXT_SURFACE` 增加 `/^--dsw-alias-card-fill/`），缺失或过于透明都会让构建失败。
+  - **验证**：`node scripts/build.mjs` 通过（composed ≥ 6:1）；重新加载后运行 build 为 `0.9.33+ff8590f0`。亮色主题（`tokyo-night-day`）下评审页两张提示卡填充由实色 `#fafcfe` 变为 `rgb(219,220,241)` 一类的玻璃色（相邻背景 `rgb(213,222,239)`）；暗色主题（`tokyo-night`）下卡片填充为 `rgb(44,49,74)`（正文区域 `rgb(29,31,47)`）。搜索框、侧栏、正文的颜色不变；验证后已把主题偏好切回原来的 `tokyo-night-day`。
 
 - **0.9.31** — 「主栏目/侧栏/顶栏和旁边有色差」的四次反馈，其实是同一件事：同一个半透明 token 在不同列里**叠了不同的次数**。
 

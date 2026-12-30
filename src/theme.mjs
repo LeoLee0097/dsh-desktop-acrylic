@@ -251,6 +251,14 @@ function surfaceTable(p) {
     ['--dsw-alias-bg-layer-1', p.bgDeeper, field(0.32, 0.08 * k)],
     ['--dsw-alias-bg-layer-2', p.bgHighlight, field(0.40, 0.18 * k)],
     ['--dsw-alias-bg-layer-3', p.bgRaised, field(0.48, 0.24 * k)],
+    // 0.4's card surfaces (the forge review page notices, deliverables / plan /
+    // schedule cards). The shell aliases card-fill to the neutral ramp, which
+    // our skin re-maps to opaque text colours: those cards painted as white
+    // blocks on the light skin and near-light blocks on the dark one. Mirror
+    // the raised layers so cards stay glass like the rest of the interface.
+    ['--dsw-alias-card-fill', p.bgHighlight, field(0.40, 0.18 * k)],
+    ['--dsw-alias-card-fill-hover', p.bgRaised, field(0.48, 0.24 * k)],
+    ['--dsw-alias-card-tile-fill', p.bgDeeper, field(0.32, 0.08 * k)],
     ['--dsw-alias-bg-overlay', p.bg, 0.6 * k, 0.6],
     // Sidebar tone. The light palette shares the canvas hue *and* alpha, so the
     // sidebar and the content area render as one continuous surface with no

@@ -1,0 +1,1228 @@
+
+
+===== PAGE 1 =====
+Journal of the Franklin Institute  
+A Closed-Form Family of Reservoir and Attention Models for Wi-Fi Indoor Positioning:
+Physics-Informed and Conformally Certified
+--Manuscript Draft--
+ 
+Manuscript Number: FI-D-26-04083
+Article Type: Original Research - Data Science & Signal Processing
+Keywords: indoor positioning;  Wi-Fi fingerprinting;  reservoir computing;  echo state network
+(ESN);  attention;  conformal prediction;  sensor fusion
+Abstract: Deep-learning indoor positioning increasingly outperforms classical fingerprinting, but
+at the cost of GPU training, seed-dependent results, and uncalibrated uncertainty. This
+article presents a Wi-Fi/inertial family requiring no gradient descent. Training reduces
+to ridge solves that complete in seconds on one CPU thread, results reproduce exactly
+from the released seeds, and a different draw moves the mean error by at most 2 cm
+without changing the ranking. Every estimate carries a distribution-free conformal
+radius, which reached 88.1–88.4% empirical coverage against a 90% target. Four
+estimators share one physics-informed pipeline of per-access-point log-distance
+features, a weighted k-nearest-neighbours coarse fix used as a residual-learning seed,
+and a synthetic random-walk augmentation over a static survey. They are a multi-
+modal echo state network, a deterministic next-generation reservoir computer, closed-
+form attention over a fingerprint memory, and masked set attention over geometry-
+encoded access-point tokens. On repeated draws of the official split the attention
+model attains 0.47 ± 0.03 m mean error, improving on the W3KNN baseline with Holm-
+corrected significance. On entirely held-out coordinates every model except the hand-
+tuned particle filter, which fails at 10.5 m, compresses to 1.76–1.90 m, and no pairwise
+difference survives correction across the spatial folds. This gap quantifies an
+interpolation optimism that repetition-based protocols hide, and both regimes should be
+reported as standard. Survey thinning, UJIIndoorLoc and an independently collected
+second environment corroborate the ordering and show that conclusions depend on
+regime and metric. Under the device and temporal shift of the UJIIndoorLoc validation
+set, in-session hyperparameter selection inverts, with same-session and shifted error
+correlating at ρ = −0.95 over a 20-point grid. The contribution is therefore an evaluation
+result as much as a method, delivered by a family that is deterministic, conformally
+certified, and trainable in seconds on a laptop CPU.
+Powered by Editorial Manager® and ProduXion Manager® from Aries Systems Corporation
+
+===== PAGE 2 =====
+ETHICAL STATEMENT 
+Manuscript title A Closed-Form Family of Reservoir and Attention Models for Wi-Fi Indoor 
+Positioning: Physics-Informed and Conformally Certified 
+Journal Journal of the Franklin Institute 
+Corresponding author Safar M. Asaad, Koya University, Koya, Kurdistan Region, Iraq 
+(safar.maghdid@koyauniversity.org) 
+Date 2 October 2026 
+ 
+The authors confirm the following in respect of the manuscript identified above. 
+1. Human participants and animal subjects 
+This study did not involve human participants, human tissue, or animal subjects. No clinical, 
+biometric, behavioural, or medical data were collected, and no intervention of any kind was applied 
+to any person. Ethical approval from an institutional review board was therefore not required. 
+2. Privacy and personally identifiable information 
+No personally identifiable information was collected, processed, or stored at any stage of the work. 
+The measurements consist of Wi-Fi received-signal-strength readings and inertial sensor samples 
+recorded by author -operated devices at surveyed reference coordinates. Access points are 
+identified only by their own broadcast hardware addresses, which are properties of the fixed 
+network infrastructure rather than of any individual, and no client device addresses, user accounts, 
+network traffic, or payload data were captured. 
+3. Data collection in the second environment 
+The second-environment dataset was collected by the authors within their own institution, using 
+devices operated by the authors themselves. No third -party users participated in the survey, no 
+bystanders were recorded, and no permission beyond ordinary institutional access to the surveyed 
+corridors was required. Access to the building was granted in the normal cours e of the authors' 
+employment. 
+4. Data availability and licensing 
+The primary dataset is publicly available at Zenodo under the digital object identifier 
+10.5281/zenodo.17288640 and is distributed under a Creative Commons Attribution licence. It is 
+used in accordance with that licence and is cited in the manuscript. The UJIIndoorLoc dataset used 
+for external validation is a public benchmark and is cited accordingly. The second -environment 
+dataset is not publicly released, and the implementation is not releas ed. The Data Availability 
+statement in the manuscript records each of these positions explicitly. 
+5. Originality and concurrent submission 
+Ethical Statement
+
+===== PAGE 3 =====
+The manuscript describes original work by the named author. It has not been published previously 
+in any form other than as an abstract, it is not under consideration by any other journal, and it will 
+not be submitted elsewhere while under consideration here. Where the work relies on a companion 
+manuscript by the same authors, that relationship is declared in the text and in the reference list. 
+6. Authorship and approval 
+All named authors made a substantive contribution to the work. All authors have read the submitted 
+version, approve its submission, and accept responsibility for its contents. No person who meets 
+the criteria for authorship has been omitted, and no person who does not meet them has been 
+included. 
+7. Research integrity 
+No data were fabricated, selectively omitted, or manipulated. All reported figures derive from the 
+experiments described in the manuscript, a nd the limitations of those experiments, including the 
+baselines that were not run and the absence of any field deployment, are stated plainly in the 
+discussion. Figures have not been altered beyond standard rendering. No generative artificial 
+intelligence tool was used to produce scientific content, data, or results. 
+8. Conflict of interest 
+The authors declare that they have no known competing financial interests or personal 
+relationships that could have appeared to influence the work reported in this manuscript. 
+9. Funding 
+This research received no specific grant from any funding agency in the public, commercial, or 
+not-for-profit sectors. 
+On behalf of all authors, 
+ 
+Safar M. Asaad (corresponding author) 
+Koya University, Koya, Kurdistan Region, Iraq 
+
+===== PAGE 4 =====
+A Closed-Form Family of Reservoir and Attention Models for Wi-Fi 
+Indoor Positioning: Physics-Informed and Conformally Certified 
+Safar Maghdid Asaad* 
+Department of Software Engineering, Faculty of Engineering, Koya University, Danielle Mitterrand 
+Boulevard, Koya 44023, Kurdistan Region, Iraq 
+ 
+*Corresponding Author:  
+Safar Maghdid Asaad, 
+Safar.maghdid@koyauniversity.org 
+Koya University, Danielle Mitterrand Boulevard, Koya 44023, Kurdistan Region, Iraq. 
+ 
+Abstract 
+Deep-learning indoor positioning increasingly outperforms classical fingerprinting, but at the 
+cost of GPU training, seed-dependent results, and uncalibrated uncertainty. This article presents 
+a Wi-Fi/inertial family requiring no gradient descent. Training reduces to ridge solves that 
+complete in seconds on one CPU thread, results reproduce exactly from the released seeds, and a 
+different draw moves the mean error by at most 2 cm without changing the ranking. Every 
+estimate carries a distribution-free conformal radius, which reached 88.1 –88.4% empirical 
+coverage against a 90% target. Four estimators share one physics -informed pipeline of per-
+access-point log-distance features, a weighted k-nearest-neighbours coarse fix used as a residual-
+learning seed, and a synthetic random-walk augmentation over a static survey. They are a multi-
+modal echo state network, a deterministic next -generation reservoir computer, closed-form 
+attention over a fingerprint memory, and masked set attention over geometry-encoded access-
+point tokens. On repeated draws of the official split the attention model attains 0.47 ± 0.03 m 
+mean error, improving on the W3KNN baseline with Holm-corrected significance. On entirely 
+held-out coordinates every model except the hand-tuned particle filter, which fails at 10.5 m, 
+compresses to 1.76–1.90 m, and no pairwise difference survives correction across the spatial 
+folds. This gap quantifies an interpolation optimism that repetition-based protocols hide, and 
+both regimes should be reported as standard. Survey thinning, UJIIndoorLoc and an 
+independently collected second environment corroborate the ordering and show that conclusions 
+depend on regime and metric. Under the device and temporal shift of the UJIIndoorLoc 
+validation set, in-session hyperparameter selection inverts, with same-session and shifted error 
+correlating at ρ = −0.95 over a 20-point grid. The contribution is therefore an evaluation result as 
+much as a method, delivered by a family that is deterministic, conformally certified, and 
+trainable in seconds on a laptop CPU. 
+Keywords: indoor positioning; Wi-Fi fingerprinting; reservoir computing; echo state network 
+(ESN); attention; conformal prediction; sensor fusion. 
+ 
+Manuscript
+ Click here to view linked References
+
+===== PAGE 5 =====
+1. Introduction 
+In GNSS-denied contexts, indoor positioning (IP) serves as a starting point for emergency 
+response, asset tracking, and navigation. Because its signal uses pre-existing infrastructure, Wi-
+Fi received signal strength indicator (RSSI) fingerprinting remains the most deployable method 
+[1]. However, its classical estimators, weighted k-nearest neighbors (WkNN), suffer from 
+multipath-caused fingerprint aliasing problems, in which two distant locations produce nearly 
+identical fingerprints [2], and modern deep-learning (DL) replacements introduce three practical 
+limitations: GPU-bound training [3], [4], stochastic (seed-dependent) results [5], [6], and the lack 
+of calibrated uncertainty [7]. 
+These frictions are significant in terms of functionality rather than just appearance. Seed -
+dependent training makes reported accuracy difficult to reproduce, complicating audits [5], [6]; 
+GPU-constrained training limits on-site retraining as a radio map ages [4]; and an uncalibrated 
+point estimate provides no foundation for navigation or safety-critical applications evaluating the 
+reliability of a fix [7]. Evaluation is a second, more reserved issue. Typically, fingerprint surveys 
+are collected as repeated measurements at a predetermined set of Reference Points (RPs), and the 
+standard technique divides those repeats between test and training sets. As a result, the stated 
+error assesses interpolation among known points rather than localization at truly novel locations, 
+an optimism that is rarely quantified, because each test scan starts with a coordinate the model 
+has already observed [8]. 
+This paper argues, and demonstrates on a public multi-modal dataset, that none of these frictions 
+is necessary. This article introduces a family of positioning models whose members share one 
+design contract: no gradient descent anywhere. All trainable components are solved in closed 
+form (ridge regression); all nonlinear expressive power comes from reservoirs that are fixed at 
+initialization rather than learned, from deterministic polynomial feature maps, or from training-
+free attention; and all estimates are certified by split-conformal prediction. Training the entire 
+family takes seconds on a laptop CPU and is deterministic under the seeds reported in Section 4. 
+The limits of that claim are stated precisely: because the reservoirs and the augmentation are 
+randomly initialized, though never trained, the family is deterministic rather than seed -
+independent, and Section 5 quantifies the residual seed dependence (≤2 cm, ranking unchanged) 
+instead of asserting its absence. The contributions are: 
+ 
+• A shared physics-informed pipeline: a W3kNN coarse fix provided as an input (“seeded 
+residual learning”) with leave-one-out computation during training to prevent label leakage; 
+per-AP log-distance features calculated from known AP coordinates via fitted path -loss 
+models; and a random-walk augmentation that transforms a static 344-point survey into 
+40,000 plausible trajectory steps.  
+• Presenting four estimator branches: MM-ESN, a gated ensemble of bidirectional leaky -
+integrator Echo State Networks (ESN); PI-NGRC, a fully deterministic next-generation 
+Reservoir Computer (RC), to the authors’ knowledge the first application of NG-RC to Wi-Fi 
+fingerprint positioning; ARC-Pos (Attentive RC for Positioning), which reinterprets WKNN 
+as hard top-k attention and generalizes it to soft attention over a 12,000 -entry fingerprint 
+memory obtained by uniformly subsampling the augmented training states, with a consensus-
+based attention arbitration over heterogeneous estimators; and GeoFormer-CF, a set-attention 
+
+===== PAGE 6 =====
+variant with geometric positional encoding that provides native missing-AP robustness via 
+token masking. 
+• Sharing a reliability-gated fusion and conformal certification layer by all members. 
+• Presenting a dual-regime evaluation methodology. On the UJIIndoorLoc validation set, 
+same-session and shifted error correlate at ρ = −0.95 over a 20 -point grid, so the 
+configuration chosen in session is close to the worst one out of it. A dual-regime evaluation 
+methodology Beyond the dataset’s official repetition split, this article reports Monte-Carlo 
+(MC) split repetitions with paired significance tests, coordinate-level (spatial) hold-out and 
+cross-validation (CV), and a survey-density analysis, quantifying the interpolation optimism 
+of repetition-based protocols that most fingerprinting papers leave implicit. 
+The remainder of this paper is organized as follows. Section 2 positions the work against 
+classical fingerprinting, deep-learning positioning, reservoir computing, attention models, 
+conformal uncertainty quantification, and the benchmark protocols in literature. Section 3 
+develops the shared physics-informed pipeline and the four estimator branches, together with the 
+reliability gate and the certification layer. Section 4 describes the primary dataset, the official 
+split, and the dual-regime evaluation protocol. Section 5 reports the results, covering the dual-
+regime comparison, the statistical analysis, the computational cost, the external validation on 
+UJIIndoorLoc, and the second-environment validation on dataset B, which is described there. 
+Section 6 discusses the findings and their limitations, and Section 7 concludes. 
+2. Related work 
+Traditional IP fingerprinting depends on a variety of technologies and techniques evaluated for 
+their accuracy-cost balance [1]; notably, Wi-Fi RSS fingerprinting is the most feasible 
+option because it leverages current infrastructure, and the principles and challenges of integrating 
+machine learning (ML) into this approach are discussed in [9]. In [10], the comparative study of 
+distance and similarity measures established the extent to which the matching metric influences 
+the behavior of WkNN and its variants, which continue to serve as the reference baselines. 
+Recent efforts persist in enhancing this family instead of substituting it. An approach that 
+directly addresses the survey burden involves filtering the RSSI and interpolating local 
+distribution parameters, resulting in smoother radio maps described by only two parameters per 
+position. This approach enhances accuracy while explicitly trading off the time invested in the 
+site survey [11]. A second approach integrates complementary radio technologies, Wi-Fi, UWB, 
+and sub-GHz RSSI, by capitalizing on their distinct indoor behaviors. The combination of two 
+low-cost technologies enhances the performance of the superior technology by 11% [12]. This 
+same principle is also applicable to seamless indoor –outdoor operation when Wi -Fi 
+fingerprinting is combined with LoRa ranging, map matching, and trilateration [13]. 
+Magnetometer-enhanced fingerprints have been investigated [14], based on the assumption that 
+the geomagnetic field disrupts the spatial symmetry of corridor-like settings. Two characteristics 
+of the classical estimator are significant for the subsequent discussion. 1) It is frequently grid-
+exact at survey points, and 2) it experiences a sudden failure instead of a gradual one when 
+multipath conditions render two positions indistinguishable, a phenomenon that our reliability 
+gate aims to leverage and manage. 
+The DL positioning models now dominate the accuracy literature. Recurrent neural network/long 
+short-term memory (RNN/LSTM) trajectory models [15] and, more recently, sequence-to-
+
+===== PAGE 7 =====
+sequence frameworks for unconstrained pedestrian RSSI data [16] exploit temporal structure. 
+Transformer architectures have also been adapted to fingerprinting. HyTra treats an ordered 
+sequence of AP measurements as a sentence and learns the relative positions of the APs through 
+learnable embeddings [17], whereas permutation-invariant set encoders learn one embedding per 
+AP from data [18]. Both approaches therefore learn AP representations. GeoFormer-CF, in 
+contrast, encodes the physically known AP coordinates directly and learns no embedding table at 
+all. Because dense surveys are expensive, a parallel line of work addresses data scarcity directly. 
+Prototypical few-shot networks build a position-matching model from a limited number of 
+labeled samples [19]. The augmentation literature is surveyed comprehensively in [20], which 
+reviews over seventy studies and reports, pertinently for the present work, that traditional 
+augmentation achieves notable gains at minimal computational cost, whereas deep generative 
+augmentation becomes less efficient as the volume of synthesized data grows. That augmentation 
+can substantially improve fingerprint matching is already established. Additional RSSI records 
+synthesized from the per-RP mean and standard deviation, then normalized before an LSTM 
+matcher, improved positioning accuracy by 33.1% with augmentation alone and by 57.5% with 
+augmentation and normalization, relative to stand-alone WkNN and LSTM baselines [21]. The 
+random-walk augmentation proposed in this article shares that motivation but differs in purpose, 
+it synthesizes plausible trajectories over the survey grid, and it feeds a closed-form ridge solve 
+rather than a gradient-trained recurrent network. Distributed variants extend these models to 
+federated deployments [22]. Admittedly, these methods improve accuracy. Nevertheless, they 
+inherit the three frictions identified in Section 1, which they are gradient-trained and typically 
+GPU-bound, their results depend on initialization seeds, and they emit point estimates without 
+calibrated uncertainty. The family of estimators presented in this article targets the same 
+accuracy regime without any of that machinery. 
+Regarding the RC, ESNs [23], [24] drive the input through a fixed random recurrent reservoir 
+and train only the output layer, typically by linear regression. This property sidesteps the 
+difficulties of optimizing a fully-fledged recurrent network and is the defining characteristic of 
+the paradigm [25]. The approach was presented to the wider community as a learning method 
+that is computationally efficient and easy to use. It improved chaotic time -series prediction 
+accuracy by a factor of 2400 over the techniques then available, and it reduced the signal error 
+rate of a communication-channel equalizer by two orders of magnitude [26]. A recent 
+perspective on the field frames its central open direction as the realization of fast, lightweight 
+and interpretable learning for temporal systems [27], which is exactly the regime targeted by the 
+present family. The NG-RC [28] advances that goal by replacing the random reservoir with a 
+deterministic time-delay polynomial feature map, thereby removing the random matrices 
+altogether. Within positioning, ESNs have been applied to RSSI-based robot localization [29]. 
+This study contributes the seeded-residual formulation, the reliability gate, the random-walk 
+augmentation, and, for NG-RC, the first fingerprint-positioning application. NG-RC has already 
+been applied to position estimation in other modalities, notably to the estimation of three -
+dimensional tumor motion from external breathing signals, where its nonlinear vector 
+autoregression form reaches millimeter-level accuracy [30], and within Doppler-radar target-
+tracking pipelines. However, no application to radio-frequency (RF) fingerprinting was identified 
+in a search of Scopus, IEEE Xplore and Google Scholar, together with a forward-citation scan of 
+[28], conducted in July 2026. 
+
+===== PAGE 8 =====
+Attention-enhanced reservoirs already exist, with gradient-trained attention layers [31], [32]. 
+ARC-Pos differs in both respects, when its attention is closed-form, and its application is 
+positioning. The attention head is not an ad-hoc heuristic but the classical Nadaraya-Watson 
+kernel regression estimator [33] with a softmax kernel. It is therefore a non-parametric estimator 
+with no trainable projection matrices, which is the reason why no gradient descent is required. 
+To quantify predictive uncertainty, Conformal Prediction (CP) [34] converts any point predictor 
+into a set predictor with finite-sample coverage, and requires only that calibration and test data 
+be exchangeable. That assumption becomes the binding constraint under device and temporal 
+drift, as Section 5.1 demonstrates empirically. CP has a long and often -overlooked history in 
+fingerprint positioning. CP over k-nearest neighbor (kNN) fingerprinting appeared in 2012-2013 
+[35], [36] and matured through 2015-2017 [37], [38], and a recent second wave wraps deep 
+models [39], [40], [41], alongside a parallel wireless-AI calibration line [42]. Against this 
+backdrop, the certification contribution of this article is deliberately modest: CP integrated 
+within a fully closed-form CPU pipeline, together with the empirical demonstration (Section 5.1) 
+that same-session static calibration collapses under device/temporal shift, yielding 52.4% 
+coverage at a 90% target. That failure mode is addressed online in the companion paper. 
+Comparability in this field rests on public radio maps. A review of more than fifty open-access 
+fingerprinting datasets [43] documents how widely they differ in testbed size, signal input, and 
+sampling interval. It also reports the counter-intuitive finding that denser sampling grids and 
+larger numbers of RPs and APs do not reliably improve positioning performance, an observation 
+that the survey-density analysis of this article revisits from the estimator side. Further, purpose-
+built releases have targeted specific evaluation challenges. One collection was gathered 
+continuously over more than two years and enables validation against long-term environmental 
+change [44]. Another provides a dual-band corpus recorded in residential buildings with 
+deliberately symmetric AP deployments, where geometrically distinct locations yield near -
+identical fingerprints. Unfortunately, this progress in data has not been matched by scrutiny of 
+protocol. Fingerprint surveys are typically collected as repeated measurements at a fixed set of 
+RPs, and the prevailing convention splits those repetitions between training and test, so that 
+every test scan originates from a coordinate already present in training. The reported error then 
+measures interpolation among known points rather than positioning at new locations. The 
+distinction is routine in spatially structured ML, where blocked or spatially disjoint partitioning 
+is used in order to prevent optimistic estimates from spatially autocorrelated samples. Random 
+CV on dependent data is known to underestimate predictive error substantially, and block CV is 
+recommended wherever such dependence exists, even when no correlation is visible in model 
+residuals [45]. Further, target-oriented spatial validation is now standard practice in spatio -
+temporal prediction [46]. In Wi-Fi fingerprinting, however, the two regimes are seldom reported 
+together, so the size of the gap is rarely visible. No study on this dataset family that quantifies the 
+gap directly was identified. Section 5 does so and finds that the ranking of methods and, in the 
+second environment, the choice of metric, can change with the regime. 
+Three gaps remain across the literature reviewed above, and this article addresses each of them. 
+Classical estimators are cheap, interpretable, and grid-exact but brittle when fingerprints alias. 
+Deep models recover accuracy at the cost of gradient training, seed dependence, and uncalibrated 
+output. CP supplies the missing coverage guarantee, yet it is almost always wrapped around a 
+
+===== PAGE 9 =====
+gradient-trained network rather than built into the estimator. RC and training-free attention offer 
+the ingredients for an alternative path, where the nonlinearity is expressive but the only trained 
+part is a linear readout. Nevertheless, existing reservoir localization work uses standard random 
+reservoirs without seeded residual correction or reliability gating, and existing attention -
+enhanced reservoirs still learn their projections by gradient descent. This article combines those 
+ingredients into a single closed-form family with certification built in and evaluates it under a 
+protocol designed to reveal the interpolation optimism described above rather than hide it. 
+3. The closed-form positioning family 
+Every member of the family is constructed to the same specification. The nonlinear components 
+of each model are either fixed at initialization or defined analytically and are never optimized by 
+gradient descent; consequently, the only trained parameters anywhere are the coefficients of a 
+linear ridge readout. In addition, all four estimators share one physics-informed pipeline, with 
+each estimate arbitrated against the classical coarse fix and then certified by the same split -
+conformal construction before a position is reported. Figure 1 summarizes the architecture and 
+the processing flow the four members share. 
+ 
+Figure 1: The closed-form positioning family: shared physics-informed pipeline, four estimator branches, 
+shared reliability gating and conformal certification. No gradient descent is used anywhere; the only trained 
+parameters are the ridge readouts. 
+3.1 Shared physics-informed pipeline 
+The pipeline consumes two measured channels, Wi-Fi RSSI from twelve access points (APs) and 
+three magnetometer axes, whose collection is described in Section 4. The inertial channels are 
+recorded but not used, for the reason reported in Section 5. Preprocessing applies only two 
+operations before any feature is formed, a rule for undetected APs and a fixed rescaling of each 
+block, both specified in the paragraphs that follow. 
+Inputs: At step 𝑡 the shared input vector concatenates four blocks, as expressed in Eq. (1), 
+𝐮(𝑡)=[ 𝐫(𝑡)!, 𝐝(𝑡)!, 𝐦(𝑡)!, 𝐬.(𝑡)! ]!∈ℝ"#,  (1) 
+
+
+===== PAGE 10 =====
+where 𝐫(𝑡)∈ℝ$" are the per-AP RSSI values, with undetected APs imputed at −100 dBm 
+except in GeoFormer-CF, where they are masked instead, 𝐝(𝑡)∈ℝ$" the log-distance physics 
+features defined below, 𝐦(𝑡)∈ℝ% the magnetometer reading, and 𝐬.(𝑡)∈ℝ" the W3KNN 
+coarse fix. All four blocks are scaled to approximately the same unit range so that a single ridge 
+penalty applies uniformly. Each divisor is a constant fixed a priori from the measurement and 
+geometry ranges rather than a scaler fitted on the training set, so training and test data undergo an 
+identical transformation. Three of the divisors share the value 60, although the quantities behind 
+them are unrelated. The RSSI block is obtained as (RSSI+100)/60, where 60 dB is the 
+assumed signal span above a nominal −100 dBm floor; neither bound is enforced, so the small 
+fraction of readings outside [−100,−40] dBm is left unclipped and 𝐫 spans approximately 
+[−0.07,1.12] rather than exactly [0,1]. The magnetometer is divided by 60 µT, a nominal 
+geomagnetic full scale, and the log-distance block by log$&60, the 60 m ceiling at which distance 
+estimates are clipped. The seed is divided by 50 m, the corridor scale. PI-NGRC and ARC-Pos 
+consume this same 𝐮(𝑡) and differ only in the map applied to it, and GeoFormer-CF repacks the 
+identical blocks as tokens (Section 3.5). MM-ESN is the one exception: it omits the log-distance 
+block and takes 𝐮’()(𝑡)=[ 𝐫(𝑡)!, 𝐦(𝑡)!, 𝐬.(𝑡)! ]!∈ℝ$*, so it reaches its reported accuracy 
+without the physics features that the other members receive. 
+	
+Physics features: Each AP 𝑖 has known coordinates, so its received power can be modeled by 
+the log-distance path-loss law of Eq. (2), 
+RSSI!=𝑃",!−10 𝑛!log$"𝑑!, 					 (2) 
+which is fitted on training data alone by least squares. Here 𝑃&,, is the reference received power 
+at 1 m, 𝑛, the path-loss exponent of AP 𝑖, and 𝑑, the true receiver-to-AP distance, known at 
+fitting time from the surveyed coordinates. The fitted exponents lie between 3.26 and 4.11, 
+plausible for a cluttered corridor. Any fit falling outside 0.5<𝑛,<6 reverts to the defaults 
+𝑃&,,=−40 dBm and 𝑛,=2.5, although no AP required this on either dataset. Inverting Eq. (2) 
+gives the per-AP distance estimate of Eq. (3), 
+log$"𝑑/!=𝑃",!−RSSI!10 𝑛! . 					 (3) 
+Each scan therefore yields twelve log-distance estimates, which form the block 𝐝(𝑡) of the 
+shared input, with undetected APs capped at log$&60. Section 5 quantifies what these features 
+contribute. 
+Seeded residual learning: Feeding 𝐬.(𝑡) as an input turns the learning problem into residual 
+correction of a classical estimator. During training, the seeds are computed leave -one-out, so 
+each training fingerprint is matched against the other training fingerprints but never against itself. 
+Self-matching would inject the exact training label into the input, allowing the readout to rely on 
+a seed far more accurate than the one available at test time. The exclusion applies to the neighbor 
+search that produces the seed, not to the subsequent ridge fit, and the seed for training index 𝑘 is 
+therefore computed from the remaining training fingerprints, 𝒟-./01\{𝑘}. Other repetitions 
+recorded at the same coordinate remain available, as they also are for a test fingerprint under the 
+repetition-based split, so the seed carries comparable error statistics in both cases. Section 5 
+
+===== PAGE 11 =====
+reports the ablation that quantifies the contribution of this channel. Each model therefore starts 
+from a strong classical anchor and learns only a local correction rather than regressing absolute 
+position from scratch. That is a better-conditioned problem, and it lets the models retain the often 
+grid-exact accuracy of W3KNN where the classical estimate is reliable while correcting the 
+larger errors caused by multipath aliasing. 
+Random-walk augmentation: The dataset is a static survey, with 10 repetitions at each of 344 
+grid coordinates. Training sequences are synthesized as 400 random walks of length 100 over a 
+graph 𝐺=(𝑉,𝐸) whose vertices 𝑉 are the 344 RP coordinates and whose edges 𝐸 join points 
+lying within 1.5 m of each other. That threshold gives an 8-connected (Moore) neighbourhood, 
+admitting orthogonal steps of 1 m and diagonal steps of √2≈1.41 m. Because the survey traces 
+a border loop rather than a filled grid, vertex degree ranges from 3 to 7 with a mean of 5.02, and 
+the realised graph holds 516 orthogonal and 348 diagonal edges. Each visited coordinate 
+contributes one of its training repetitions, drawn at random, which yields ~40,000 state–target 
+pairs carrying realistic signal fluctuation and diverse step sequences. Of these, the first 350 
+walks, or 35,000 states, train the ridge readout, and the remaining 50 walks, or 5,000 states, form 
+the held-out validation set used for gate tuning and conformal calibration. The generator supplies 
+spatial sequencing alone. It integrates no inertial measurements and assumes no gait or velocity 
+model, so it is not pedestrian dead reckoning (PDR). Its purpose is to drive the recurrent state 
+and the delay embedding with plausible step -to-step transitions, not to emulate human 
+locomotion. 
+3.2 MM-ESN: gated ensemble of bidirectional echo state networks 
+A leaky-integrator reservoir (𝑁=800, spectral radius 0.95, leak 0.7) is driven over the sequence 
+in both temporal directions. For direction 𝑑, the state evolves as expressed in Eq. (4), 
+𝐱%(𝑡)=(1−𝑎) 𝐱%(𝑡−1)+𝑎tanh(𝑊&’𝐮()*(𝑡)+𝑊𝐱%(𝑡−1)+𝐛)∈ℝ+"",  𝑑∈{f,b}, 		 (4) 
+where 𝑎=0.7 is the leak rate, 𝑊01∈ℝ2&&×$* the input matrix, 𝑊∈ℝ2&&×2&& the sparse 
+recurrent matrix at 10% density, both fixed at initialization, and 𝐛 the bias vector. The backward 
+pass is re-aligned to forward time, so each step sees both past and future, an offline smoothing 
+analogue. The readout feature vector concatenates the two states with the raw input, as expressed 
+in Eq. (5), 
+𝛟(𝑡)=[ 𝐱,(𝑡)-, 𝐱.(𝑡)-, 𝐮()*(𝑡)- ]-∈ℝ$/$0.  (5)	
+Appending 𝐮’()(𝑡) gives the linear readout a direct path to the seed and the fingerprint, so it 
+learns only the residual correction. The first 10 states of every walk are discarded as washout, 
+because they still reflect the arbitrary zero initial condition rather than the input. Stacking the 
+remaining 𝛟(𝑡) row-wise into 𝑋, together with a bias column, and the targets into 𝑌, the only 
+trained parameters follow from one closed-form solve, as expressed in Eq. (6), 
+𝑊123=(𝑋-𝑋+𝜆𝐼)4$𝑋-𝑌.  					(6) 
+Three reservoirs with independent seeds are ensembled, and only the readout is trained. The 
+ridge regularizer is fixed a priori rather than tuned, at 𝜆=1.0 for the reservoir and set-attention 
+readouts and 0.3 for PI-NGRC. For MM-ESN the only quantity selected on held-out validation 
+walks is the gate temperature 𝜏 (Section 3.6). Keeping 𝜆 fixed removes a further source of 
+protocol-dependent variation, at the cost of leaving some accuracy unclaimed. 
+
+===== PAGE 12 =====
+3.3 PI-NGRC: deterministic next-generation reservoir computing 
+Following Gauthier et al. [9], the random reservoir is replaced by a deterministic feature map. 
+With 𝐾=3 delays and 𝐷=29 input dimensions, that map is as expressed in Eq. (7), 
+𝐎(𝑡)=[𝐮(𝑡), 𝐮(𝑡−1), …, 𝐮(𝑡−𝐾)
+⏟
+linear, 6(89$);$$/
+, {𝑢!(𝑡) 𝑢<(𝑡)}!=<
+⏟
+quadratic, 6(69$)/?;@AB
+, 𝐮(𝑡)⊙𝐮(𝑡−𝐾)
+⏟
+cross, 6;?C
+, 1]∈ℝB+$, 		 (7) 
+where ⊙ is the elementwise product coupling the current input to the oldest delayed copy, and 
+the trailing 1 is the bias column. The quadratic group takes every unique monomial 𝑢,(𝑡)𝑢4(𝑡) 
+with 𝑖≤𝑗, which is why it counts 𝐷(𝐷+1)/2 rather than 𝐷". Delayed copies for 𝑡<𝐾 repeat 
+the first step of the sequence, so the map stays causal and never reads a future input. The same 
+ridge solve of Section 3.2 maps 𝐎(𝑡) to position, with the regularizer set to 0.3 rather than 1.0. 
+The delay embedding carries its own memory, so no washout is applied here and every step of 
+every walk enters the fit. No random matrix appears anywhere in the model, so PI -NGRC 
+contributes no initialization variance of its own. What remains comes from the seeded random-
+walk augmentation on which it trains, and Section 5 measures that at 1.1 cm across five seeds. 
+This is the property that makes NG-RC attractive here, since it supplies polynomial feature 
+interactions without the initialization variance of a random reservoir. 
+3.4 ARC-Pos: Attentive Reservoir Computing for Positioning 
+WKNN is hard top-k attention in raw RSSI space, and ARC-Pos generalizes it to soft attention. 
+The similarity space is built from the measurement block alone, that is the 12 scaled RSSI 
+values, the 12 log-distance features and the 3 magnetometer axes, together with two delayed 
+copies of those same 27 values. The resulting 81-dimensional vector is projected onto its first 64 
+principal components and normalized to unit length, so the inner product in Eq. (8) is a cosine 
+similarity. The seed channel is excluded deliberately, because a query carrying its own coarse fix 
+would match neighbors on that fix rather than on signal structure, collapsing the attention onto 
+the estimator it is meant to correct. The quadratic and cross terms of Eq. (7) are excluded from 
+the similarity space as well, although they remain available to the ridge readout. Keys are 12,000 
+training states drawn by uniform random subsampling of the augmented set after the same 10-
+step washout, which is the one stochastic element inside ARC-Pos and is quantified in Section 5. 
+Values 𝑦, are the positions of those states. Writing 𝒩5(𝑡) for the index set of the 𝑘=128 keys 
+scoring highest against the query 𝑞(𝑡), the estimate is the weighted mean of Eq. (8), in which the 
+attention weights 𝛼,(𝑡) are normalized over 𝒩5(𝑡) alone rather than over the whole memory. 
+𝑝D33(𝑡)=O𝛼!
+!∈𝒩!(G)
+(𝑡) 𝑦!,  𝛼!(𝑡)=
+expR⟨𝑞(𝑡),𝑘!⟩𝜏H X
+∑ exp<∈𝒩!(G) Z[𝑞(𝑡),𝑘<\𝜏H ].  				(8) 
+A consensus arbitration then combines three candidates, the W3KNN seed, the ridge readout and 
+the attention head, with weights softmax(−𝑑4/𝜏6), where 𝑑4 is the distance from candidate 𝑗 to 
+their coordinate-wise median. A candidate far from the median receives a large 𝑑4 and its weight 
+collapses toward zero, so per-step outliers are suppressed without a hand-written rule. The 
+attention temperature 𝜏7, the arbitration temperature 𝜏6 and the gate temperature 𝜏 of Section 3.6 
+are distinct quantities, and all are tuned on held-out validation walks. 
+
+===== PAGE 13 =====
+3.5 GeoFormer-CF: masked set attention with geometric encoding 
+Each scan becomes a set of 14 tokens, one per AP plus one for the magnetometer and one for the 
+seed. The AP tokens carry sinusoidal encodings of the real AP coordinates rather than a learned 
+embedding table, so attention is grounded in the physical layout and transfers to any site whose 
+AP positions are known. Undetected APs are masked out of the attention rather than imputed. 
+Two deterministic kernel self-attention layers and two layer-wise ridge readouts complete the 
+model. Removing two APs at test time separates it from imputation-based W3KNN in the tail, 
+where the p90 error is 26.1 m against 29.3 m. The median moves the other way, 1.69 m against 
+1.36 m, so the advantage is in the tail rather than in typical performance. 
+3.6 Shared gate and certification 
+A reliability gate, as expressed in Eq. (9), 
+𝑤=expZ−∥𝐬a−𝐲a∥??
+𝜏? ],  𝐲aID3JK=𝑤 𝐬a+(1−𝑤) 𝐲a,  				(9) 
+arbitrates between the coarse fix 𝐬., which is often grid-exact, and the model estimate 𝐲.. 
+Disagreement drives 𝑤→0 and flags the seed as a multipath outlier. The gate exists because 
+neither estimator is uniformly best. The seed is often grid-exact at surveyed points but jumps far 
+under signal aliasing, whereas the reservoir or attention estimate is smoother and more stable yet 
+rarely lands exactly on a grid point. Weighting the two by their agreement keeps the precision of 
+the seed on easy scans and the robustness of the model on hard ones, and it suppresses outliers 
+without any hand-tuned rule. ARC-Pos replaces this two-way blend with the three -way 
+consensus of Section 3.4, while the certification layer below applies unchanged to all four 
+members. A split-conformal layer calibrated on held-out validation walks outputs a radius 
+carrying a finite-sample coverage guarantee. Nonconformity scores are the Euclidean residuals 
+𝑒,=∥𝐲.,−𝐲,∥" over the 𝑚 calibration steps, and the certified radius is their ⌈(𝑚+1)(1−
+𝛼)⌉/𝑚 empirical quantile, as expressed in Eq. (10), 
+𝑞a=𝑄⌈(M9$)($4N)⌉
+M
+({𝑒!}!;$M),  𝒞(𝐱)={ 𝐲:∥𝐲a−𝐲∥?≤𝑞a },  					(10) 
+with 𝛼=0.10, i.e. a 1−𝛼=90% target (88.1–88.4% empirical on test). Certification matters 
+because a position is only actionable if the system also knows how far to trust it. A bare 
+coordinate with no calibrated uncertainty is unsafe for navigation or safety-critical use, whereas 
+the conformal radius turns every estimate into a confidence disc that is model -agnostic, 
+computed in closed form, and honest about when the fix is uncertain. 
+4. Experimental setup 
+This study considers the public multi-modal dataset “Dataset A” of [47], which was collected in 
+the third-floor corridors of the Faculty of Engineering, Koya University. Dataset B  [48] of 
+Section 5.2 occupies the same floor, whose building footprint measures 56.3×78.4 m, so the 
+surveyed corridor covers only part of it. The corridor spans ≈39×49 m and forms a border loop 
+around a central block of rooms. On that loop lie 344 RPs at 1 m spacing, each carrying 10 
+repeated measurements. Twelve commercial-grade Wi-Fi APs are distributed along the corridor, 
+and all 12 MAC addresses and coordinates are released. Data were logged with a custom 
+Android app on a Huawei Nova 5T, capturing Wi -Fi RSSI every 100 ms from AP beacon 
+
+===== PAGE 14 =====
+frames, synchronized with inertial sensors at ≈5 Hz (SENSOR_DELAY_NORMAL). Floor 
+markers were taped down for grid navigation, and the survey was collected without excessive 
+dynamic human activity beyond the intended gestures. Wall materials and metallic infrastructure 
+produce intermittent non-line-of-sight (NLOS) blockage. Figure 2 shows the architectural floor 
+plan and Figure 3 the to-scale testbed layout. 
+	
+Figure	2	Architectural	floor	plan	of	the	third	floor	of	the	Faculty	of	Engineering,	Koya	University,	which	
+hosts	both	testbeds	—	dataset	A,	and	dataset	B		
+
+
+===== PAGE 15 =====
+	
+Figure	3	Testbed	layout,	dataset	A.	344	RPs	on	a	1	m	border-loop	grid	(blue)	and	12	APs	(red	triangles),	to	
+scale	in	meters.	
+The official split assigns 8 training and 2 test repetitions to every coordinate. Test trajectories 
+order all coordinates into the corridor loop, and since the reservoir and delay -embedding 
+members condition on preceding steps, that order is part of the protocol. The loop sorts the 
+unique test coordinates by their angle around the centroid, which traces the border once. Four 
+groups of coordinates share an angle exactly, covering 8 of the 344 points, and the sort resolves 
+those ties deterministically for a given input rather than by a stated rule, so re-deriving the same 
+set in a different order leaves the median, p90 and maximum unchanged and shifts the mean by 
+at most 0.4%. 
+Regime A is a coordinate-level hold-out that leaves 20% of coordinates entirely unseen, and 
+regime B is spatial 5-fold CV. Both partition coordinates within the same floor and the same 
+
+
+===== PAGE 16 =====
+twelve access points, so held-out points differ from training points in location alone. In both, the 
+partition is made over the set of RP coordinates rather than over scans, so no test scan shares its 
+(X, Y) with any training scan, which is the spatial -blocking condition of [45], [46]. The 
+repetition split guarantees the opposite, because it partitions the ten scans recorded at each 
+coordinate. Two further regimes follow. Regime C repeats the official split under 10 seeds and 
+compares models with paired Wilcoxon tests, and regime D thins the training grid to diagonal 
+stripes at roughly 2, 3, and 4 m spacing. Fifteen models are evaluated in each unit of every 
+regime, giving 15 + 75 + 150 + 45 = 285 fits. 
+The published configuration uses seed 42 for the random-walk augmentation (400 walks of 100 
+steps, 40,000 states), reservoir seeds (42, 7, 123) for the three MM-ESN members, and seed 42 
+for ARC-Pos when subsampling 12,000 memory keys. PI-NGRC and GeoFormer-CF contain no 
+random component of their own. 
+5. Results 
+This section first isolates the contribution of each shared pipeline component of Section 3.1, all 
+measured on the official split; Table 1 reports the result of removing each in turn. 
+Table	1	Seed	rows	are	measured	on	PI-NGRC	with	the	gate	disabled	to	isolate	the	input	channel;	physics	
+and	augmentation	rows	are	measured	on	the	gated	model;	gating	rows	compare	gated	against	ungated	
+variants	of	the	same	model.	
+Ablated	component	 Model	 with	without	Δ	
+Physics	(12	log-distance	features),	mean	 PI-NGRC	gated	 0.557	0.575	 +0.018	
+Physics,	maximum	error	 PI-NGRC	gated	 4.26	 5.21	 +0.95	
+W3KNN	seed	input,	mean	 PI-NGRC	ungated	 0.687	1.284	 +0.597	
+(+87%)	
+Reliability	gate,	mean	 PI-NGRC	 0.557	0.687	 +0.130	
+Reliability	gate,	mean	 MM-ESN	 0.542	0.653	 +0.111	
+Random-walk	augmentation	(35,000	vs	1,000	
+training	states),	mean	
+PI-NGRC	gated	 0.557	1.064	 +0.507	
+ 
+By eliminating the seed channel, the mean positioning error increases from 0.687 m to 1.284 m, 
+roughly 33 times the 0.018 m cost of removing the physics features, so most of the accuracy 
+comes from the residual-learning input rather than from the reservoir. The physics features 
+change the mean error only slightly, but their effect on the largest errors is clear: removing them 
+raises the maximum from 4.26 to 5.21 m. That is what a geometric prior would be expected to 
+do, since it helps most where two distant locations produce similar fingerprints. The reliability 
+gate reduces the mean error by approximately 0.11 to 0.13 m on both reservoir members. The 
+augmentation cannot be removed outright, because the delay block of PI-NGRC is undefined 
+without an ordered sequence. It is therefore reduced rather than removed: the same 50 validation 
+walks are held fixed, and only the number of training walks is varied. The gain from additional 
+training data saturates quickly. With 5,000 training states the error is already 0.578 m, within 2.1 
+cm of the released configuration, whereas 1,000 states, fewer than the 2,752 real fingerprints in 
+the survey, almost double it to 1.064 m. 
+
+===== PAGE 17 =====
+Additionally, Table 2 reports the official-split trajectory results. Ranked by mean error: ARC-Pos 
+0.49 m mean / 0.28 m median; MM-ESN 0.54; PI-NGRC 0.56; GeoFormer-CF 0.57; W3KNN 
+0.64 (trajectory protocol). ARC-Pos leads under RMSE as well, and by a wider margin: 0.82 m 
+against 1.17 m for static W3KNN, a reduction of 30% where the mean gives 17%. Squaring the 
+residuals rewards the reliability gate’s suppression of large multipath outliers, and the maximum 
+error falls from 11.44 to 4.26 m. The ordering is not identical across the two metrics, however. 
+MM-ESN has the lower mean, 0.54 against 0.56, while PI-NGRC has the lower RMSE, 0.89 
+against 0.91, consistent with its shorter tail of 4.26 m against 7.78 m. Kalman and particle post-
+filters improve only the tail (p90 1.62→1.46–1.49 m) at a mean cost, while the family improves 
+both. These are single-protocol figures on the interpolation-friendly repetition split; the per-
+coordinate regimes of Sections 5–5.2, which are treated here as the primary evidence, are 
+reported alongside. 
+Table	2	Official	Performance	on	the	official	test	split	(8/2	repetitions	per	coordinate)	using	a	344-step	
+trajectory;	errors	are	in	meters.	RMSE	is	included	for	comparability	and	is	more	sensitive	to	large	errors	
+than	the	mean.	Errors	are	in	meter	(m)	
+method n Mean RMSE Median p90 Max 
+Classical baselines       
+W3kNN (static) 688 0.59 1.17 0.24 1.61 11.44 
+W3kNN (trajectory) 344 0.64 1.29 0.24 1.62 11.44 
+Bayesian post-filters       
++ Kalman Filter 344 0.75 1.13 0.47 1.49 8.75 
++ Particle Filter 344 0.72 0.93 0.5 1.46 4.09 
+Proposed closed-form family       
+MM-ESN gated 344 0.54 0.91 0.30 1.38 7.78 
+PI-NGRC gated 344 0.56 0.89 0.30 1.41 4.26 
+ARC-Pos 344 0.49 0.82 0.28 1.33 4.26 
+GeoFormer-CF (closed-form) 344 0.57 0.96 0.28 1.47 5.66 
+Gradient-trained reference       
+GeoFormer-PT (gradient-trained) 344 2.04 — 1.92 3.82 6.33 
+ 
+(GeoFormer-PT is trained off-sandbox and only its summary statistics were retained, so its 
+RMSE is not available.) 
+The CDFs reveal two distinct error-distribution patterns, , as depicted in Figure 4. W3KNN 
+returns the surveyed coordinate on 46.9% of steps, because its three nearest fingerprints usually 
+come from one and the same RP, but its curve then flattens and the proposed methods overtake it 
+between approximately 0.6 and 0.9 m. At 1 m the proposed family reaches about 81.4 –84.6% 
+against 80.2% for W3kNN. The closed-form members almost never return a surveyed coordinate 
+exactly; once that initial mass is set aside, however, their curves rise far more steeply, so their 
+advantage is consistency across all steps rather than exactness on a favorable subset. 
+
+===== PAGE 18 =====
+	
+Figure	4	Localization	error	CDFs	on	the	official	split	(all	closed-form	members;	the	gradient-trained	
+GeoFormer-PT	and	the	static	WKNN5/RF	baselines	are	reported	in	Table	2	only).	
+On the trajectory protocol, the reservoir and attention members are not PDR models. They 
+integrate no inertial motion and assume no continuous gait, and the ordered loop supplies only 
+weak temporal context to the reservoir state or the delay embedding. Their accuracy rests on the 
+per-scan fingerprint match rather than on continuous-motion dynamics. Section 5.1 tests that 
+directly: the UJIIndoorLoc validation imposes no ordering at all, and the attention memory still 
+leads every kNN variant there by roughly 13%. The spatial, MC and density regimes of Section 5 
+do retain an ordering for the sequence members, but its step structure degrades sharply, from a 
+median of 1.41 m on the official loop to 2.24 m under the hold-out and as much as 15 m across 
+the spatial folds. The family does not collapse when that happens; every model, proposed and 
+classical alike, compresses into 1.76–1.90 m. Only the Kalman and particle post-filters depend 
+on a motion model in any real sense, and they cost mean accuracy even on the official split, 0.75 
+and 0.72 m against 0.64 m, buying only a shorter tail. Under spatial splits the particle filter fails 
+outright at 10.53 m. No headline claim of this paper therefore rests on realistic pedestrian 
+motion. 
+Closed-form vs gradient-trained (single-configuration comparison). As an illustrative point 
+of reference, a gradient-trained counterpart of the transformer, GeoFormer-PT (Adam, 100 
+epochs, identical tokens and augmentation, evaluated in training -length windows for a fair 
+comparison), attains 2.04 m mean and 1.92 m median. That is worse than its closed-form sibling 
+GeoFormer-CF at 0.57 m, and worse than every reservoir member. The training itself was 
+healthy, with validation error falling smoothly to about 1.5 m and no divergence, so the gap is 
+not an optimization failure. It is consistent instead with a data-regime effect. On roughly 2,750 
+survey fingerprints, expanded by augmentation, a gradient-trained temporal transformer overfits 
+where the fixed reservoirs and closed-form readouts do not. It also lacks the reliability gate that 
+
+
+===== PAGE 19 =====
+the closed-form members use. Only one training configuration was run, with a single seed and no 
+hyperparameter search, so the result is suggestive rather than a general claim that closed-form 
+training beats gradient descent. Establishing that would require a seed and hyperparameter 
+sweep, which is left to future work. What the comparison does show is narrower: at this survey 
+scale, the accuracy of the closed-form family does not depend on gradient descent. 
+Regarding the computational cost, Table 3 substantiates the claim of training in seconds on a 
+CPU, with wall-clock times pinned to a single thread and peak resident-set memory captured at 
+the OS level. Every member trains end-to-end in under 8 s on one core. PI-NGRC, ARC-Pos and 
+GeoFormer-CF take 0.78 to 1.61 s, and MM-ESN is the outlier at 7.3 s, since it drives three 
+reservoirs in both directions and fits a readout for each. The three-cost metrics separate the 
+models consistently. W3KNN is the lightweight baseline, quickest to train and lowest in memory 
+at 151 MB, while MM-ESN is the most demanding on all three counts. Within the family, PI-
+NGRC is the cheapest everywhere, at 0.78 s to train, 0.001 ms per fix and 519 MB. Inference 
+costs at most 0.28 ms per fix against a 100 ms scan interval, so every member runs in real time 
+with at least two orders of magnitude to spare. No iterative optimizer is involved anywhere: 
+training is a small number of ridge solves, preceded by a one-off deterministic construction of 
+the features and sequences. These magnitudes are consistent with the established efficiency of 
+reservoir computing (RC), whose only trained component is a linear readout [23], [24]. Next-
+generation RC is explicitly designed to need less training data and compute than classical RC 
+[28]. 
+Furthermore, the three cost metrics are not measured with equal reliability: training times are 
+reproducible, whereas peak memory is not. Across three independent five-run sets on the same 
+machine, idle on mains, idle on battery, and under application load, no median training time 
+differs by more than 1.1%, and no individual run varies by more than 2.8%. Peak memory is 
+looser, varying by 8.7% when idle and 24% under load, with occasional excursions falling on 
+different members in different runs, so it should be read as indicative of scale rather than as a 
+tight bound. 
+ 
+Table	3	Computational	cost,	reported	as	the	median	of	five	runs	under	single-threaded	execution.	Training	
+includes	augmentation,	feature	construction,	and	closed-form	fitting;	peak	RSS	denotes	maximum	process-
+resident	memory.	Measurements	were	obtained	on	an	Apple	M1	Pro	(10	cores,	macOS	Darwin	25.5.0,	
+NumPy	2.0.2,	Python	3.9.6).	
+model train time (s) inference (ms/fix) peak RSS (MB) 
+W3KNN <0.01 0.04 151 
+MM-ESN (3× reservoirs) 7.3 0.28 865 
+PI-NGRC 0.78 0.001 519 
+ARC-Pos 0.83 0.11 856 
+GeoFormer-CF 1.6 0.013 556 
+ 
+No comparative claim in this study should stand on a single split. Table 4 therefore reports 
+paired Wilcoxon signed-rank tests of W3KNN against each comparator, with Holm–Bonferroni-
+adjusted p-values controlling the familywise error rate over the six comparisons within each 
+regime. Each pair is one split unit represented by its mean error, giving 10 pairs under the 
+
+===== PAGE 20 =====
+repetition regime and 5 under the spatial one. Under the null hypothesis the exact test treats all 
+28 sign assignments of the ranked absolute differences as equally likely, so with 𝑛 nonzero pairs 
+its two-sided p-value cannot fall below 2/28. That floor is 0.002 for 10 pairs and 0.0625 for 5, so 
+significance at α = 0.05 is unattainable in the spatial regime as a property of the test rather than 
+of the data. 
+Table 4 Table 4. Paired significance tests of W3KNN against each comparator. Differences are W3KNN minus 
+comparator in meters; p is Holm-adjusted over the six comparisons within each regime. 
+regime comparison mean_diff_m wilcoxon_p holm_p sig (α=0.05) better 
+official/10 seeds vs ARC-Pos 0.095 0.002 0.012 yes ARC-Pos 
+official/10 seeds vs MM-ESN 0.050 0.004 0.012 yes MM-ESN 
+official/10 seeds vs PI-NGRC 0.044 0.014 0.027 yes PI-NGRC 
+official/10 seeds vs GeoFormer-CF 0.036 0.014 0.027 yes GeoFormer-
+CF 
+official/10 seeds vs RF -0.212 0.002 0.012 yes W3KNN 
+official/10 seeds vs WKNN5 -0.083 0.002 0.012 yes W3KNN 
+spatial/5 folds vs ARC-Pos 0.034 0.1875 0.750 no ARC-Pos 
+spatial/5 folds vs MM-ESN 0.176 0.0625 0.375 no MM-ESN 
+spatial/5 folds vs PI-NGRC 0.006 1.0 1.0 no PI-NGRC 
+spatial/5 folds vs GeoFormer-CF -0.003 0.8125 1.0 no W3KNN 
+spatial/5 folds vs RF -0.081 0.8125 1.0 no W3KNN 
+spatial/5 folds vs WKNN5 0.059 0.0625 0.375 no WKNN5 
+ 
+Over 10 MC splits, ARC-Pos beats W3KNN by 0.095 m on average, and, crucially, all four 
+family members remain significant after Holm correction (adjusted p ≤ 0.027), as do W3KNN’s 
+advantages over WKNN(k=5) and Random Forest (RF). Under the spatial 5-fold regime, by 
+contrast, no pairwise difference survives correction (all adjusted p ≥ 0.375). Part of that null 
+result is structural, as MM-ESN illustrates by sitting exactly at the 0.0625 floor on the unadjusted 
+p, and the remainder reflects fold-to-fold variation that Table 5 shows to be of the same order as 
+the gaps between the models themselves. This contrast is exactly why both regimes are reported. 
+This article is deliberately careful about the size of the repetition-split advantage. The matched-
+pairs rank-biserial effect sizes, 𝑟=(𝑇9−𝑇:)/(𝑇9+𝑇:), are large (r = 0.86–1.00 for W3KNN 
+versus each family member, with ARC-Pos winning on all ten seeds at r = 1.00), so the 
+improvement is highly consistent in direction. But it is small in magnitude, 0.04 to 0.10 m. 
+Resampling the per-scan errors of a single official split (10,000 draws, percentile method) gives 
+95% intervals on the mean that overlap (ARC-Pos [0.42, 0.56] m vs W3KNN [0.52, 0.67] m). 
+Those intervals describe within-split precision rather than the across-split comparison the paired 
+test addresses, so their overlap is not evidence against the paired result. In other words, the 
+family reliably ranks above the classical baseline across resampled repetition splits. The per-split 
+gain is modest, however, and for genuinely unseen locations the spatial regime above shows it 
+ceasing to be statistically distinguishable. No claim of a large accuracy gain is therefore made; 
+the family’s value is its determinism, the certified prediction regions of PI-NGRC and ARC-Pos, 
+CPU speed, and survey -effort efficiency, established across both regimes and three 
+environments. 
+
+===== PAGE 21 =====
+Determinism and seed-independence are distinct properties, and only the first is claimed here. 
+Every stochastic component is seeded, so the pipeline is deterministic rather than merely 
+repeatable. The family is not seed-independent, however: MM-ESN draws its three reservoirs at 
+random, ARC-Pos subsamples its fingerprint memory, and all four members train on seeded 
+random-walk augmentation. PI-NGRC and GeoFormer-CF hold no random component of their 
+own, so their seed dependence is inherited entirely from that augmentation. To bound that 
+dependence, the entire official-split pipeline was repeated under five seeds (42, 7, 123, 2024, 
+31337), varying the augmentation seed and every model-internal seed together while holding the 
+data split, the test loop and all hyperparameters fixed. The across-seed mean error is 0.494 m for 
+ARC-Pos, 0.552 m for MM-ESN, 0.564 m for PI-NGRC and 0.575 m for GeoFormer-CF, with 
+standard deviations of 0.002–0.008 m; the widest range is 2.0 cm (MM-ESN) and the largest 
+coefficient of variation 1.42%. The ranking is identical on all five seeds, ARC-Pos < MM-ESN < 
+PI-NGRC < GeoFormer-CF, so the ordering reported on the official split does not depend on the 
+seed even though the individual values do. The published configuration is not one of these five 
+points, since it uses reservoir seeds (42, 7, 123) rather than the consecutive triple applied by the 
+sweep; it sits at or below the low end of every distribution while remaining within 1.0 cm of the 
+across-seed mean, so a reader reproducing the work under a different seed should expect 
+variation of that order. 
+The four splitting regimes differ in what is withheld: whole coordinates in A, B and D, and 
+repeated scans at known coordinates in C. Table 5 crosses all fifteen models against them, and 
+Figure 5 draws out three contrasts: seen against unseen coordinates, spread across the MC seeds, 
+and accuracy against survey spacing. 
+	
+Table 5 Mean error (m) under the four splitting regimes of Section 4, D shown as its three survey spacings (B: 
+mean ± std over 5 folds; C: over 10 seeds). As in Table 7, reservoir and attention models are scored one 
+estimate per coordinate, while kNN and RF use every test scan at those same coordinates. 
+model A holdout B 5-fold CV C MC official D 2m D 3m D 4m 
+W3KNN 1.89 1.87±0.04 0.56±0.02 1.67 1.85 1.94 
+WKNN5 1.88 1.81±0.05 0.64±0.01 1.62 1.8 1.9 
+kNNreg 1.88 1.81±0.05 0.64±0.01 1.62 1.8 1.89 
+RF 1.83 1.95±0.46 0.77±0.03 1.54 2.2 2.39 
+W3KNN+Mag 1.88 1.86±0.05 0.55±0.02 1.67 1.85 1.94 
+WKNN5+Mag 1.89 1.80±0.05 0.64±0.01 1.62 1.79 1.89 
+kNNreg+Mag 1.89 1.80±0.05 0.64±0.01 1.62 1.79 1.89 
+RF+Mag 1.8 1.94±0.45 0.76±0.02 1.51 2.17 2.35 
+W3KNN+KF 1.9 1.67±0.17 0.67±0.04 1.53 1.68 1.66 
+W3KNN+PF 10.53 11.89±1.61 0.66±0.04 1.46 1.47 1.45 
+MM-ESN 1.76 1.69±0.15 0.51±0.03 1.13 1.95 1.6 
+PI-NGRC 1.8 1.86±0.11 0.52±0.04 1.44 1.45 1.52 
+PI-NGRC-ungated 1.79 1.91±0.15 0.65±0.03 1.41 1.5 1.56 
+ARC-Pos 1.78 1.83±0.09 0.47±0.03 1.38 1.45 1.59 
+GeoFormer-CF 1.87 1.87±0.15 0.53±0.03 1.44 1.43 1.49 
+
+===== PAGE 22 =====
+	
+Figure 5 Three cuts through Table 5, left to right: the official split against the spatial hold-out for five models; 
+the ten MC seeds for W3KNN and PI-NGRC; and error on removed coordinates against survey spacing for the 
+same two models. 
+Under the coordinate-level hold-out of regime A, every model except the particle filter lands 
+between 1.76 and 1.90 m, a band of 14 cm. The order also changes: MM-ESN leads at 1.76 m 
+and ARC-Pos, first in Table 2, follows at 1.78 m, while all four family members and RF finish 
+ahead of every kNN variant, W3KNN at 1.89 m. The particle filter collapses to 10.53 m, for the 
+reason given under Honest negative results below. Across the five spatial folds of regime B, no 
+pairwise difference survives Holm correction (adjusted p ≥ 0.375; Table 4). 
+Thinning the survey to ~4-m stripes (86 of 344 points) degrades GeoFormer-CF and PI-NGRC 
+by only 3–6% relative to the 2-m grid (1.44→1.49 m and 1.44→1.52 m) while W3KNN 
+degrades steadily from 1.67 to 1.94 m and RF from 1.54 to 2.39 m. At a quarter of the full survey 
+the physics-informed members still hold 1.49–1.52 m, which is where physics grounding pays. 
+Every figure in this comparison is measured on the removed, and therefore unseen, coordinates, 
+so none of them is comparable with the official-split means of Table 2. Each spacing is scored on 
+a different set of removed points: 172 at 2 m, 229 at 3 m and 258 at 4 m. The three results 
+therefore come from three separate experiments, and error need not rise as the grid thins. 
+Two findings here are negative. The magnetometer remains in the family’s input vector but adds 
+almost nothing to the classical baselines: at most 0.04 m across every regime, and 0.037 m at its 
+largest, for RF on one MC seed. The particle filter fares worse, on two counts. Its heading prior 
+is unusable, since device yaw does not track walking direction in this dataset (~89° mean 
+deviation). Its hand-specified 1-m step prior then fails outright once whole coordinates are held 
+out, reaching 10.5 m under the hold-out and 11.9 m across the folds, because the test path stops 
+resembling a walk. Its median step is 2.24 m against 1.41 m on the official loop, its 90th 
+percentile is 5.0 m, and individual steps reach 7 m under the hold-out and 15 m across the spatial 
+folds. Hand-tuned Bayesian motion models break with the sampling geometry; the closed-form 
+sequence members degrade gracefully. 
+5.1 External validation on UJIIndoorLoc 
+To address single-site generalization, the transferable core of the family was evaluated on 
+UJIIndoorLoc [49], whose decade of use and the reporting practices that grew around it have 
+recently been surveyed by its own authors [50]: 19,937 training and 1,111 validation fingerprints, 
+520 WAPs, three buildings, five floors, ~110,000 m². The validation set was collected four 
+months after the training survey by different users on eleven phones, so it tests external site, 
+
+
+===== PAGE 23 =====
+temporal drift and device heterogeneity at once. AP coordinates are unknown here, so the 
+physics features and geometric encodings do not transfer; what is tested is the attention memory, 
+the reliability gate and the conformal layer against the kNN and regression baselines, all closed-
+form. The complete benchmark runs in about 20 s on a single CPU thread, or 10 s with the RF 
+baseline on all cores. 
+Table 6 reports the validation-set errors and floor hit rates, and three conclusions follow, each 
+with its limitation. First, the ranking transfers, when the attention memory beats every kNN 
+variant by 13% in mean error, and the gate adds a further margin, matching the corridor results, 
+though the gain is concentrated in the tail, when the median improves by 1.9% against W3KNN 
+and the 75th percentile by 7.6%. In absolute terms these figures sit among the classical and 
+shallow methods on this benchmark and behind gradient-trained deep models, which typically 
+report 6–7.5 m mean 2-D error, so what generalizes is the family's internal ordering and its 
+advantage over the classical baseline, not state -of-the-art accuracy. Second, a global linear 
+readout collapses at campus scale (47.8 m), because closed-form regression needs either locality, 
+supplied by attention, or physics features, unavailable here. Third, split-conformal calibrated on 
+same-session data yields 52.4% empirical coverage on the shifted validation set against a 90% 
+target, at a radius of 6.17 m. 
+ 
+Table	6	UJIIndoorLoc	validation	set	(2-D	error,	m;	floor	hit	rate).	Split-conformal	calibrated	on	a	held-out	
+slice	of	the	training	survey	gives	ARC-gated	a	6.17	m	radius	at	a	90%	target,	and	52.4%	empirical	coverage	
+on	this	shifted	set.	
+Model Mean Median P75 Floor acc. 
+W3KNN 9.46 5.93 11.52 88.7% 
+WKNN (k=5) 9.55 5.90 11.11 88.7% 
+RF 16.23 8.76 18.22 — 
+Ridge (global linear) 47.80 35.68 67.27 — 
+ARC-Pos (attention head, ungated) 8.23 5.89 10.73 92.1% 
+ARC-Pos (gated) 8.19 5.82 10.65 92.1% 
+ 
+That collapse is a property of the premise rather than of the construction. Split -conformal 
+coverage holds only when calibration and test data are exchangeable [34]. Calibrating on same-
+session scans and testing four months later on eleven unseen handsets violates that assumption, 
+so the finite-sample guarantee lapses and observed coverage may fall arbitrarily far below target. 
+The failure is at least visible, since empirical coverage is measurable at run time, so a deployed 
+system can detect that its certificate has expired rather than continue to trust a stale radius. 
+Restoring validity requires calibration that tracks the shift, which is the adaptive online 
+conformal machinery of the companion paper. 
+Model selection fails under the same shift. Tuning the attention head's two hyperparameters on a 
+held-out tenth of the training survey, then carrying that choice to the validation set, gives 8.45 m 
+against 8.22 m for the a priori values. Both arms score against the same memory, the remaining 
+90%, so only the query distribution differs; the small gap from Table 6 is that missing tenth. The 
+selection is close to inverted rather than merely unhelpful. Across the 20-point grid the Spearman 
+
+===== PAGE 24 =====
+correlation between same-session and validation error is −0.95, while the best attainable 
+configuration reaches 7.77 m. 
+5.2 Second-environment validation on dataset B  
+To test single-site generalization with a second sensing setup, the family was re-evaluated on an 
+independently collected second environment, dataset B [48]. The site is the third floor of the 
+Faculty of Engineering, Koya University, a 56.3×78.4 m concrete-and-steel floor of 4,413 m². 
+Data were collected on a 1×1 m grid over a 1,191 m² deployment area spanning computer 
+laboratories, study areas and corridors, giving 651 RPs and 6,510 records. Mullions, beam 
+seating, partitions and fixed fittings cause 20–30 dB attenuation and multipath, so conditions are 
+predominantly NLOS, and the survey spans both busy working hours and quiet periods. 
+Sensing used 12 ceiling-mounted 2.4 GHz APs (model MT-0031) and a custom Android 
+application on a Xiaomi 11T (Android 11) capturing Wi-Fi RSSI and three-axis magnetometer at 
+≈5 Hz. Thirty-one measurement instances per point were recorded and standardized to 10 in the 
+released file used here. 
+The two AP sets are disjoint, with no MAC overlap. Each survey deployed its own 12 APs at 
+different positions rather than reading shared building infrastructure, so despite the common 
+floor no AP is seen by both datasets. Cross -dataset transfer is therefore impossible by 
+construction, and each dataset is trained and tested entirely on its own data. 
+Preprocessing follows dataset A [47], when undetected APs are set to −100 dBm, detected 
+readings are used exactly as recorded, and the authors’ AP coordinates are taken directly, so the 
+physics features are as principled as on dataset A. Dataset B contains 179 readings at or above 
+−10 dBm, 0.29% of observed cells, including 29 at exactly 0 dBm. These are retained as 
+recorded for comparability, and a sensitivity analysis that either marks them undetected or caps 
+them at −40 dBm leaves every conclusion in this section unchanged. 
+The dual regime matches the primary dataset: the official 8/2 record -level split, and a 20% 
+spatial hold-out of entire RPs. Figure 6 shows the testbed layout. 
+
+===== PAGE 25 =====
+	
+Figure 6 Figure 6. Testbed layout, dataset B. 651 RPs over a 1,191 m² deployment area (third floor, Faculty of 
+Engineering) spanning laboratories, study areas, and corridors (blue), with 12 APs (red triangles); to scale in 
+meters. The disjoint corridor runs and dense room clusters are visible. 
+ 
+Figure 7 places the two rankings side by side, and three findings follow, consistent with the 
+primary dataset and with dataset B’s own published study. First, the dual -regime re-ranking 
+reproduces. On the spatial hold-out, where every RP is unseen, ARC-Pos is the best model on 
+both mean and RMSE, at 2.33 m and 2.73 m, ahead of every kNN variant (2.68–3.02 m) and of 
+RF at 2.90 m. RF+Mag keeps the best median, 1.97 m against ARC-Pos’s 2.02 m, which is the 
+first sign of the metric dependence taken up next. This is the same attention-memory advantage 
+seen in the corridor dataset and on UJIIndoorLoc, now in a larger, independently collected 
+environment of rooms and corridors. 
+
+
+===== PAGE 26 =====
+Second, on the record-level split an optimized traditional model leads on mean error: RF+Mag at 
+1.66 m, narrowly ahead of ARC-Pos at 1.81 m. That reproduces the source study’s finding that a 
+well-tuned RF is strongest at the RP classification level, and it is exactly the regime dependence 
+this paper argues must be reported. Metric matters as much as regime here. Under RMSE, which 
+penalizes the multipath tail, ARC-Pos is best in both regimes, 2.30 m official and 2.73 m hold-
+out, while RF+Mag falls to 2.69 m and 3.81 m, because the tree ensemble’s occasional large 
+errors are squared while its typical errors stay small. The two metrics answer different questions: 
+RF+Mag is more accurate on a typical surveyed scan, ARC-Pos more reliable once large failures 
+are weighted, which is the property navigation depends on. 
+Third, the magnetometer conclusion is read from the spatial hold-out rather than the official split, 
+deliberately. The magnetic field is stable per location, so on a record-level split, where every test 
+point is also a training point, a magnetometer feature partly acts as a location key and inflates its 
+apparent benefit: RF improves from 2.04 m to 1.66 m. Under the hold -out, with test points 
+unseen, the genuine benefit is smaller, 2.90 m to 2.70 m. Absolute errors are larger than on the 
+tight corridor loop, as expected for a much larger deployment area of predominantly 
+NLOSrooms and corridors. This is independent second-site validation by retraining rather than 
+transfer; the disjoint AP sets mean no model or fingerprint crosses between the two 
+environments. 
+	
+Figure 7 Dataset B: mean error by model under the official and spatial-hold-out regimes. 
+ 
+One clarification is needed for readers who consult the source study [48], which reports 0.717 m 
+RMSE for RF against the much larger values in Table 7. The two are not commensurable. That 
+study scores at the RP classification level: each scan is assigned to one surveyed point and 
+evaluated against that point’s coordinates, so the error is exactly zero whenever the correct point 
+is identified. At the 94.73% accuracy reported there, roughly nineteen scans in twenty contribute 
+zero error, and the resulting RMSE characterizes how often the classifier picks the right point 
+rather than how accurately a position is estimated. This study instead reports continuous 
+positioning error for every scan, the Euclidean distance between estimated and true coordinates, 
+whether or not the estimate coincides with a surveyed point. That is the quantity the spatial hold-
+out requires, since its test coordinates are unseen by construction and carry no correct RP label to 
+
+
+===== PAGE 27 =====
+recover. Placing the two numbers side by side would compare evaluation protocols, not methods. 
+What is comparable, and what these results reproduce, is the qualitative finding of [48] that a 
+well-tuned RF is the strongest traditional model in the record-level regime. 
+	
+Table 7 Dataset B (second environment, 651 RPs, 1,191 m² deployment area): mean / RMSE / median / p90 
+error (m). Reservoir and attention models are evaluated on the ordered coordinate path, one scan per RP (n = 
+651 official, 130 hold-out); 
+Model 
+Official 8/2 
+mean RMSE median p90 
+Spatial hold-out 
+mean RMSE median p90 
+W3KNN 2.43 3.61 1.64 5.67 3.02 3.88 2.37 5.85 
+WKNN5 2.44 3.53 1.72 5.30 2.91 3.78 2.33 5.49 
+kNNreg 2.44 3.53 1.71 5.30 2.91 3.78 2.33 5.48 
+RF 2.04 3.06 1.34 4.37 2.90 4.01 2.11 5.89 
+W3KNN+Mag 1.84 3.00 1.03 4.68 2.68 3.41 2.09 5.43 
+RF+Mag 1.66 2.69 1.02 3.73 2.70 3.81 1.97 5.61 
+MM-ESN 1.83 2.36 1.43 3.85 2.85 3.45 2.20 5.13 
+PI-NGRC 1.90 2.36 1.61 3.87 2.65 3.15 2.40 4.91 
+ARC-Pos 1.81 2.30 1.38 3.82 2.33 2.73 2.02 4.28 
+GeoFormer-CF 2.24 2.79 1.81 4.60 2.89 3.43 2.48 5.40 
+6. Discussion and limitations 
+Each family member owns a regime, with attention memory for surveyed -point accuracy, 
+reservoir dynamics for spatial generalization, and physics grounding for sparse surveys. All four 
+regimes share determinism, CPU-scale cost and the same certification layer. The results caution 
+against reading any single number as a verdict, since the ranking changes with the evaluation 
+regime (Section 5) and, on dataset B, again with the choice of metric (Section 5.2). The family is 
+therefore offered less as an accuracy record than as evidence that a fully closed -form pipeline 
+can reach the accuracy regime of its gradient-trained and classical counterparts while adding 
+reproducibility and calibrated uncertainty. 
+The principal claims are the accuracy of the family, its statistical advantage over the classical 
+baseline under repetition splits, and the survey-effort trade-off. All three rest on independent-
+sample data rather than on a single protocol, drawing on the UJIIndoorLoc external validation 
+(Section 5.1; real users, eleven phone models, a four-month temporal gap), the per-coordinate 
+spatial, MC and density analyses (Section 5), and the independently collected second 
+environment with a disjoint AP set (Section 5.2). None of these depends on a recorded walking 
+trajectory. 
+Five qualifications bound the claims. First, the trajectory-ordered primary split and the Kalman 
+and particle post-filters use a reconstructed rather than a recorded walking loop. The random-
+walk augmentation traverses the grid-adjacency graph, so it reproduces spatial sequencing but 
+not acceleration, gait or orientation change, and those sub-results should be read as a controlled 
+proxy for continuous motion. Second, the comparison against a gradient-trained transformer rests 
+
+===== PAGE 28 =====
+on a single training configuration, so it demonstrates the data-efficiency of closed-form methods 
+on small radio maps rather than an upper bound on gradient-trained transformers. Establishing 
+the latter would require a seed and hyperparameter sweep. Third, conformal coverage falls 
+slightly below target, 88.1–88.4% against 90% as measured on PI-NGRC and ARC-Pos. Exact 
+binomial tests on the 344 test scans do not separate either value from the 90% target (p = 0.32 
+and p = 0.24, with 95% intervals of [0.845, 0.916] and [0.842, 0.913]), so the shortfall is within 
+sampling error rather than systematic. The layer is non-adaptive, so it requires periodic 
+recalibration whenever the receiver population changes materially (Section 5.1). Fourth, 
+determinism is not seed-independence. Two of the four members and the shared augmentation 
+are randomly initialized, so exact reproduction requires the seeds reported in Section 4, and a 
+different draw moves the mean error by up to 2 cm (Section 5), which is small and ranking -
+preserving but not zero. Fifth, the physics -informed branch presumes known access-point 
+coordinates, since the path-loss exponents are fitted against surveyed AP positions. The log -
+distance features, though not the reservoir, attention, gate or conformal components, are 
+unavailable where the infrastructure is unmapped, as Section 5.1 illustrates.	
+For deployments where a survey already exists, the family offers certified estimates at negligible 
+computational cost and without GPU infrastructure, and can be retrained in seconds when the 
+map changes. Where survey effort dominates cost, the physics-informed members degrade far 
+less than the classical baselines as the grid is thinned, which means fewer measurement points. 
+Where the requirement is bounded worst -case behavior rather than average accuracy, the 
+reliability gate and the RMSE results of Section 5.2 make the attention memory the more 
+conservative choice. 
+On the deployment side, the family fits commodity hardware. Peak resident memory ranges from 
+519 MB for PI-NGRC to 865 MB for MM-ESN, and inference costs 0.001 to 0.28 ms per fix on 
+one CPU thread, so a single core serves thousands of fixes per second without a GPU. Retraining 
+after a map change takes 0.78 to 7.3 s, which makes recalibration a routine maintenance step 
+rather than a scheduled outage. 
+7. Conclusion 
+This work shows that competitive fingerprint positioning does not require gradient descent, 
+GPUs, or stochastic training. A physics-informed family of closed-form estimators is proposed, 
+built from reservoir, deterministic polynomial, and training-free attention branches that share one 
+seeded pipeline. Its attention member reaches 0.47 ± 0.03 m mean error on repeated draws of the 
+official split, and the improvement over the classical W3KNN baseline survives Holm correction 
+for all four members. Training runs end to end in seconds on a single CPU thread, and every 
+estimate carries a distribution-free certified radius. 
+Equally important is what the dual-regime evaluation reveals. On entirely unseen coordinates, 
+every fingerprinting model except the particle filter, both the proposed ones and the classical 
+baselines, compresses to 1.76–1.90 m, and across the spatial folds no pairwise difference 
+survives Holm correction. Repetition-based protocols therefore flatten fingerprinting results 
+systematically. This article argues that both regimes should be reported as standard practice and 
+shows that conclusions can additionally depend on the choice of metric. The practical value is 
+therefore an evaluation result as much as a method, carried by a family that is deterministic, 
+conformally certified, cheap enough for a laptop CPU, and resilient to sparse surveys. Thinning 
+
+===== PAGE 29 =====
+the grid from 2 m to 4 m costs the physics-informed members 3–6% while the classical baselines 
+lose 16–55%, which reduces deployment effort directly. The ordering is corroborated on the 
+UJIIndoorLoc benchmark and, under the spatial hold-out, on an independently collected second 
+environment with a disjoint AP set. 
+A recorded pedestrian walk would convert the trajectory-ordered results from a controlled proxy 
+into a deployment demonstration. A seed-and-hyperparameter sweep would establish whether 
+the closed-form advantage over gradient-trained transformers generalizes beyond the single 
+configuration reported here. Extending the certification layer to remain calibrated under device 
+and temporal drift, where static CV coverage is shown to collapse, is the subject of companion 
+work. 
+Acknowledgment 
+The authors acknowledge the use of AI-assisted tools for language editing, including grammar 
+and spelling checks, improving clarity, and minor adjustments to the manuscript. All scientific 
+content, analyses, interpretations, and conclusions were developed and verified by the authors, 
+who remain responsible for the final manuscript. 
+	
+References 
+[1] S. M. Asaad and H. S. Maghdid, “A Comprehensive Review of Indoor/Outdoor Localization Solutions 
+in IoT era: Research Challenges and Future Perspectives,” Computer Networks, vol. 212, p. 109041, 
+Jul. 2022, doi: 10.1016/J.COMNET.2022.109041. 
+[2] R. Zhou, F. Meng, J. Zhou, and J. Teng, “A Wi-Fi Indoor Positioning Method Based on an Integration 
+of EMDT and WKNN,” Sensors, vol. 22, no. 14, p. 5411, Jul. 2022, doi: 10.3390/s22145411. 
+[3] M. Rizwan, Y. Hoe Ng, H. Y. Wong, and C. Keong Tan, “Enhancing Indoor Localization With 
+Temporally-Aware Separable Group Shuffled CNNs and Skip Connections,” IEEE Access, vol. 13, pp. 
+30274–30286, 2025, doi: 10.1109/ACCESS.2025.3535948. 
+[4] Z. Zhang, H. Du, S. Choi, and S. H. Cho, “TIPS: Transformer Based Indoor Positioning System Using 
+Both CSI and DoA of WiFi Signal,” IEEE Access, vol. 10, pp. 111363–111376, 2022, doi: 
+10.1109/ACCESS.2022.3215504. 
+[5] H. Rizk, A. Elmogy, and H. Yamaguchi, “A Robust and Accurate Indoor Localization Using Learning-
+Based Fusion of Wi-Fi RTT and RSSI,” Sensors, vol. 22, no. 7, Apr. 2022, doi: 10.3390/s22072700. 
+[6] T. G. Hailu, X. Guo, H. Si, L. Li, and Y. Zhang, “Theories and Methods for Indoor Positioning 
+Systems: A Comparative Analysis, Challenges, and Prospective Measures,” Nov. 01, 2024, 
+Multidisciplinary Digital Publishing Institute (MDPI). doi: 10.3390/s24216876. 
+[7] J. Ma, X. Wang, J. Zhang, S. Mao, S. C. G. Periaswamy, and J. Patton, “Navigating Uncertainty: 
+Ambiguity Quantification in Fingerprinting-based Indoor Localization,” in 2024 IEEE Annual 
+Congress on Artificial Intelligence of Things (AIoT), Jul. 2024, pp. 123–128. doi: 
+10.1109/AIoT63253.2024.00033. 
+
+===== PAGE 30 =====
+[8] D. Mao, H. Lin, and X. Lou, “Fingerprinting Indoor Positioning Based on Improved Sequential Deep 
+Learning,” Algorithms, vol. 18, no. 1, Jan. 2025, doi: 10.3390/a18010017. 
+[9] S. M. Asaad, K. Z. Ghafoor, H. Sarhang, A. Mulahuwaish, and A. M. Ali, “Fingerprinting Based 
+Positioning Techniques Using Machine Learning Algorithms Principles, Approaches and Challenges,” 
+in Trust, Security and Privacy for Big Data, Boca Raton: CRC Press, 2022, pp. 112–128. doi: 
+10.1201/9781003194538-6. 
+[10] J. Torres-Sospedra, R. Montoliu, S. Trilles, Ó. Belmonte, and J. Huerta, “Comprehensive analysis of 
+distance and similarity measures for Wi-Fi fingerprinting indoor positioning systems,” Expert Syst. 
+Appl., vol. 42, no. 23, pp. 9263–9278, Dec. 2015, doi: 10.1016/j.eswa.2015.08.013. 
+[11] F. Serhan Danis, “Practical and Parameterized Fingerprinting Through Maximal Filtering for Indoor 
+Positioning,” IEEE Journal on Indoor and Seamless Positioning and Navigation, vol. 1, pp. 199–210, 
+2023, doi: 10.1109/JISPIN.2023.3340638. 
+[12] D. Csik, Á. Odry, and P. Sarcevic, “Fingerprinting-Based Indoor Positioning Using Data Fusion of 
+Different Radiocommunication-Based Technologies,” Machines, vol. 11, no. 2, Feb. 2023, doi: 
+10.3390/machines11020302. 
+[13] S. M. Asaad, H. S. Maghdid, and Z. K. Abdul, “Hybrid positioning technique using the existing Wi-Fi 
+and LoRa technologies (Wi-Lo),” Expert Syst. Appl., vol. 276, p. 127127, Jun. 2025, doi: 
+10.1016/J.ESWA.2025.127127. 
+[14] R. Friad Qadr, H. S. Maghdid, and A. T. Sabir, “Novel Integration of Wi-Fi Signal and Magnetometer 
+Sensor Measurements in Fingerprinting Technique for Indoors Smartphone positioning,” ITM Web of 
+Conferences, vol. 42, p. 01016, 2022, doi: 10.1051/itmconf/20224201016. 
+[15] M. T. Hoang, B. Yuen, X. Dong, T. Lu, R. Westendorp, and K. Reddy, “Recurrent Neural Networks 
+for Accurate RSSI Indoor Localization,” IEEE Internet Things J., vol. 6, no. 6, pp. 10639–10651, Dec. 
+2019, doi: 10.1109/JIOT.2019.2940368. 
+[16] Y. Wang, H. Cheng, and M. Q.-H. Meng, “A Learning-Based Sequence-to-Sequence WiFi 
+Fingerprinting Framework for Accurate Pedestrian Indoor Localization Using Unconstrained RSSI,” 
+IEEE Internet Things J., vol. 12, no. 17, pp. 36765–36777, Sep. 2025, doi: 
+10.1109/JIOT.2025.3583742. 
+[17] M. Nasir et al., “HyTra: Hyperclass Transformer for WiFi Fingerprinting-based Indoor Localization,” 
+Transactions on Energy Systems and Engineering Applications, vol. 5, no. 1, pp. 1–24, Feb. 2024, doi: 
+10.32397/tesea.vol5.n1.542. 
+[18] A. J. Aristorenas, “Permutation-Invariant Transformer Neural Architectures for Set-Based Indoor 
+Localization Using Learned RSSI Embeddings,” May 2025, Accessed: Aug. 04, 2026. [Online]. 
+Available: https://arxiv.org/abs/2506.00656v1 
+[19] Z. Ma and K. Shi, “Few-Shot Learning for WiFi Fingerprinting Indoor Positioning,” Sensors 2023, 
+Vol. 23, Page 8458, vol. 23, no. 20, p. 8458, Oct. 2023, doi: 10.3390/S23208458. 
+[20] X. Feng, K. A. Nguyen, and Z. Luo, “A Survey on Data Augmentation for WiFi Fingerprinting Indoor 
+Positioning,” IEEE Sensors Reviews, vol. 2, pp. 246–264, Jun. 2025, doi: 10.1109/SR.2025.3577579. 
+[21] S. M. Asaad and H. S. Maghdid, “Novel integrated matching algorithm using a deep learning algorithm 
+for Wi-Fi fingerprint-positioning technique in the indoors-IoT era,” PeerJ Comput. Sci., vol. 9, p. 
+e1406, May 2023, doi: 10.7717/peerj-cs.1406. 
+
+===== PAGE 31 =====
+[22] C. Li, Y. Zhang, and X. Hou, “Task-Specific Federated Learning for Classification and Regression in 
+WiFi Fingerprinting Indoor Localization: Addressing Non-IID Data and Client Dropouts,” IEEE Sens. 
+J., 2026, doi: 10.1109/JSEN.2026.3694265. 
+[23] H. Jaeger, M. Lukoševičius, D. Popovici, and U. Siewert, “Optimization and applications of echo state 
+networks with leaky- integrator neurons,” Neural Networks, vol. 20, no. 3, pp. 335–352, Apr. 2007, 
+doi: 10.1016/J.NEUNET.2007.04.016. 
+[24] H. Jaeger, “The ‘echo state’ approach to analysing and training recurrent neural networks-with an 
+Erratum note 1,” Sankt Augustin, 2010. 
+[25] M. Cucchi, S. Abreu, G. Ciccone, D. Brunner, and H. Kleemann, “Hands-on reservoir computing: a 
+tutorial for practical implementation,” Neuromorphic Computing and Engineering, vol. 2, no. 3, p. 
+032002, Sep. 2022, doi: 10.1088/2634-4386/ac7db7. 
+[26] H. Jaeger and H. Haas, “Harnessing Nonlinearity: Predicting Chaotic Systems and Saving Energy in 
+Wireless Communication,” Science (1979)., vol. 304, no. 5667, pp. 78–80, Apr. 2004, doi: 
+10.1126/science.1091277. 
+[27] M. Yan, C. Huang, P. Bienstman, P. Tino, W. Lin, and J. Sun, “Emerging opportunities and challenges 
+for the future of reservoir computing,” Nat. Commun., vol. 15, no. 1, p. 2056, Mar. 2024, doi: 
+10.1038/s41467-024-45187-1. 
+[28] D. J. Gauthier, E. Bollt, A. Griffith, and W. A. S. Barbosa, “Next generation reservoir computing,” Nat. 
+Commun., vol. 12, no. 1, p. 5564, Sep. 2021, doi: 10.1038/s41467-021-25801-2. 
+[29] S. Chessa, C. Gallicchio, R. Guzman, and A. Micheli, “Robot Localization by Echo State Networks 
+Using RSS,” in Smart Innovation, Systems and Technologies, vol. 26, Springer, Cham, 2014, pp. 147–
+154. doi: 10.1007/978-3-319-04129-2_15. 
+[30] P. Samadi Miandoab, S. Setayeshi, O. Blanck, and S. Saramad, “Feasibility study of using next-
+generation reservoir computing (NG-RC) model to estimate liver tumor motion from external breathing 
+signals,” Med. Phys., vol. 52, no. 3, pp. 1416–1429, Mar. 2025, doi: 10.1002/MP.17595. 
+[31] Y. Bendi-Ouis and X. Hinaut, “Echo State Transformer: Attention Over Finite Memories,” Jun. 2025, 
+doi: https://doi.org/10.48550/arXiv.2507.02917. 
+[32] F. Köster, K. Kanno, and A. Uchida, “Attention-enhanced reservoir computing as a multiple-
+dynamical-system approximator,” Phys. Rev. Appl., vol. 24, no. 5, p. 054068, Nov. 2025, doi: 
+10.1103/7pv3-8792. 
+[33] E. A. Nadaraya, “On Estimating Regression,” Theory of Probability & Its Applications, vol. 9, no. 1, 
+pp. 141–142, Jan. 1964, doi: 10.1137/1109020. 
+[34] V. Vovk, A. Gammerman, and G. Shafer, “Algorithmic Learning in a Random World, Second 
+Edition,” Algorithmic Learning in a Random World, Second Edition, pp. 1–476, Jan. 2022, doi: 
+10.1007/978-3-031-06649-8. 
+[35] K. A. Nguyen and Z. Luo, “Enhanced Conformal Predictors for indoor localisation based on 
+Fingerprinting method,” IFIP Adv. Inf. Commun. Technol., vol. 412, pp. 411–420, 2013, doi: 
+10.1007/978-3-642-41142-7_42/SAVE-RESEARCH. 
+[36] K. Nguyen and Z. Luo, “Conformal prediction for indoor localisation with fingerprinting method,” 
+IFIP Adv. Inf. Commun. Technol., vol. 382 AICT, no. PART 2, pp. 214–223, 2012, doi: 10.1007/978-
+3-642-33412-2_22/SAVE-RESEARCH. 
+
+===== PAGE 32 =====
+[37] K. A. Nguyen and Z. Luo, “Reliable indoor location prediction using conformal prediction,” Ann. 
+Math. Artif. Intell., vol. 74, no. 1–2, pp. 133–153, Jun. 2015, doi: 10.1007/S10472-013-9384-
+4/METRICS. 
+[38] K. A. Nguyen, “A performance guaranteed indoor positioning system using conformal prediction and 
+the WiFi signal strength,” Journal of Information and Telecommunication, vol. 1, no. 1, pp. 41–65, 
+2017, doi: 10.1080/24751839.2017.1295659. 
+[39] A. A. Lehyeh, A. Gharib, and S. Wshah, “Spatially-Adaptive Conformal Graph Transformer for Indoor 
+Localization in Wi-Fi Driven Networks,” in ICC 2026 - IEEE International Conference on 
+Communications, IEEE, May 2026, pp. 1–6. doi: 10.1109/ICC59461.2026.11587613. 
+[40] X. Feng, K. A. Nguyen, and Z. Luo, “Robust Indoor Positioning with Hybrid WiFi RTT-RSS Signals,” 
+Sensors 2026, Vol. 26, Page 284, vol. 26, no. 1, p. 284, Jan. 2026, doi: 10.3390/S26010284. 
+[41] Z. Zhou, H. Peng, and H. Long, “Conformal Prediction for Indoor Positioning with Correctness 
+Coverage Guarantees,” May 2025, doi: https://doi.org/10.48550/arXiv.2505.01810. 
+[42] K. M. Cohen, S. Park, O. Simeone, and S. Shamai Shitz, “Calibrating AI Models for Wireless 
+Communications via Conformal Prediction,” IEEE Transactions on Machine Learning in 
+Communications and Networking, vol. 1, pp. 296–312, 2023, doi: 10.1109/TMLCN.2023.3319282. 
+[43] X. Feng, K. An Nguyen, and Z. Luo, “A Review of Open Access WiFi Fingerprinting Datasets for 
+Indoor Positioning,” IEEE Access, vol. 12, pp. 167970–167989, 2024, doi: 
+10.1109/ACCESS.2024.3496561. 
+[44] I. Silva, C. Pendão, and A. Moreira, “Collection of a Continuous Long-Term Dataset for the Evaluation 
+of Wi-Fi-Fingerprinting-Based Indoor Positioning Systems,” Sensors, vol. 22, no. 22, p. 8585, Nov. 
+2022, doi: 10.3390/s22228585. 
+[45] D. R. Roberts et al., “Cross‐validation strategies for data with temporal, spatial, hierarchical, or 
+phylogenetic structure,” Ecography, vol. 40, no. 8, pp. 913–929, Aug. 2017, doi: 10.1111/ecog.02881. 
+[46] H. Meyer, C. Reudenbach, T. Hengl, M. Katurji, and T. Nauss, “Improving performance of spatio-
+temporal machine learning models using forward feature selection and target-oriented validation,” 
+Environmental Modelling & Software, vol. 101, pp. 1–9, Mar. 2018, doi: 
+10.1016/J.ENVSOFT.2017.12.001. 
+[47] B. A. Abdalla, H. S. Maghdid, and A. T. Sabir, “A multi-modal dataset for hybrid indoor positioning 
+using Wi-Fi RSS, embedded inertial sensors, and CCTV images,” Data Brief, vol. 64, Feb. 2026, doi: 
+10.1016/j.dib.2025.112370. 
+[48] S. Maghdeed Abdullah, S. Maghdid Asaad, and Z. Khalid Abdul, “Comparative Study of Optimized 
+Machine Learning Algorithms for WiFi RSSI Indoor Localization,” 2025, [Online]. Available: 
+https://www.muthuni-ojs.org/index.php/mjet/index 
+[49] J. Torres-Sospedra, R. Montoliu, A. Martnez-Us, T. Arnau, and J. Avariento, “UJIIndoorLoc,” 2014. 
+doi: https://doi.org/10.24432/C5MS59. 
+[50] J. Torres-Sospedra, R. Montoliu, and A. Perez-Navarro, “UJIIndoorLoc Dataset: A Retrospective 
+Analysis after 10 Years of Usage,” Proceedings of the 15th International Conference on Indoor 
+Positioning and Indoor Navigation, IPIN 2025, 2025, doi: 10.1109/IPIN66788.2025.11213284. 
+ 	
+ 
