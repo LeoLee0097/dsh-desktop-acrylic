@@ -1371,6 +1371,16 @@ window.__ModuleLoader__.load({
 				describe("sidebar", document.querySelector('[class*="_sidebarCol"]'));
 				describe("center", document.querySelector('[class*="_centerCol"]'));
 				describe("bottom", document.querySelector('[class*="_bottomRow"]'));
+				const seats = document.querySelectorAll('[class*="_composerSeat"]');
+				rows.push(`seatNodes=${seats.length}`);
+				for (const seat of seats) {
+					const style = window.getComputedStyle(seat);
+					const box = seat.getBoundingClientRect();
+					const phaseOwner = seat.closest('[data-phase]');
+					rows.push(
+						`seat ${plateHandle(seat)} rect=${Math.round(box.left)},${Math.round(box.top)} ${Math.round(box.width)}x${Math.round(box.height)} bg=${style.backgroundColor} img=${style.backgroundImage.slice(0, 120).replace(/\s+/g, " ")} phase=${phaseOwner === null ? "-" : phaseOwner.getAttribute("data-phase")}`
+					);
+				}
 				return rows;
 			} catch {
 				return [];

@@ -1145,6 +1145,15 @@ export function buildCardCss() {
  * The page publishes its own scroll flag, so the coat can stay off at rest, where
  * there is nothing to hide, and return — frosted — once the list really does
  * scroll beneath the header.
+ *
+ * 0.4.0-rc.2 added the same pathology at the foot of the centre column: the
+ * composer seat paints `linear-gradient(180deg, transparent 0px,
+ * var(--dsw-alias-bg-base) 36px)` so the transcript fades under the composer.
+ * With an opaque stock bg-base the seat merges with the page; with our
+ * translucent token it adds a second alpha coat over the bottom of the column,
+ * making the composer area visibly darker than the transcript above it (the
+ * "colour fork at the bottom" report). Clear the seat's coat; the column's
+ * single ground (frame + material field) already shows through it.
  */
 export const SCRIM_CSS_ENABLED = true
 
@@ -1154,6 +1163,7 @@ export function buildScrimCss() {
   // DSH component class names are CSS-module hashes with an unstable prefix
   // (`V7pFBG_pageBar`, `mP3x-q_frame`), so the readable half is the stable handle.
   const bar = `${arm} [class*="pageBar"][data-natural]`
+  const seat = `${arm} [class*="_composerSeat"]`
   return [
     `${bar}::before {`,
     "  background: transparent !important;",
@@ -1162,6 +1172,9 @@ export function buildScrimCss() {
     "  background: var(--dsw-alias-bg-base) !important;",
     "  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter);",
     "  backdrop-filter: var(--dsw-menu-backdrop-filter);",
+    "}",
+    `${seat} {`,
+    "  background: transparent !important;",
     "}"
   ].join('\n')
 }

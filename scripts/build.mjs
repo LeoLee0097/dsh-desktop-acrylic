@@ -135,6 +135,14 @@ if (typeof captured.BASE_CSS !== 'string' || !captured.BASE_CSS.includes('--dwa-
 if (!captured.BASE_CSS.includes('[class*="pageBar"][data-natural]::before')) {
   throw new Error('build: base CSS must neutralise the sticky-header scrim')
 }
+// 0.4.0-rc.2's composer seat fades the transcript out with a transparent →
+// bg-base gradient. bg-base is translucent in our skins, so the seat adds a
+// second alpha coat over the bottom of the centre column and shows as a darker
+// band / colour fork above the composer. Keep the neutralising rule in the
+// always-mounted base CSS.
+if (!captured.BASE_CSS.includes('[class*="_composerSeat"]')) {
+  throw new Error('build: base CSS must neutralise the composer-seat gradient coat')
+}
 // And the light palette's columns: three coats of the same translucent token
 // land a step deeper than two, which is the "sidebar has a different colour"
 // report. One ground for the whole frame is the fix.
